@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' aifus-game://current; base-uri 'self' aifus-game://current; connect-src 'self' aifus-game://current; style-src 'self' 'unsafe-inline' aifus-game://current; script-src 'self' aifus-game://current; img-src 'self' data: aifus-game://current;">
+  <title>Aifus — RPG tactique</title>
+  <script src="game-bootstrap.js"></script>
+  <link rel="stylesheet" href="css/game.css">
+</head>
+
+<body>
+  <div id="game-stage">
+
+  <div id="toast">Message</div>
+
+  <!-- MENU PRINCIPAL -->
+  <div class="full-menu-screen active" id="main-menu-screen">
+    <div class="menu-panel">
+      <div class="game-logo">☁️ INCARNAM RETRO</div>
+      <div class="game-subtitle">RPG Tactique 2D Isométrique</div>
+      <div class="save-preview-box" id="mm-save-info">Aucune sauvegarde trouvée. Créez un personnage pour commencer !
+      </div>
+      <div class="menu-btn-stack">
+        <button class="big-menu-btn btn-play" id="btn-play-save" onclick="loadExistingSaveAndPlay()" disabled>▶️ Jouer</button>
+        <button class="big-menu-btn btn-create" onclick="openCharacterCreation()">✨ Créer un personnage</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CRÉATION DE PERSONNAGE -->
+  <div class="full-menu-screen" id="char-create-screen">
+    <div class="menu-panel create-panel">
+      <h2 style="color:#78350f;font-size:1.4rem;">⚔️ Création de votre Aventurier</h2>
+      <p style="font-size:.84rem;color:#5c4932;margin-top:-8px;">La classe choisie est <strong>définitive</strong> et
+        détermine votre statue au Temple Céleste.</p>
+      <div class="create-grid">
+        <div class="preview-card">
+          <canvas id="ccPreviewCanvas" width="180" height="170"></canvas>
+          <div class="preview-name" id="cc-preview-label">Aventurier • Iop</div>
+          <div style="font-size:.78rem;color:#5c4932;text-align:center;" id="cc-statue-hint">Départ : Statue de Iop
+          </div>
+        </div>
+        <div class="form-section">
+          <div>
+            <label class="field-label" for="cc-name-input">Nom du personnage</label>
+            <input type="text" id="cc-name-input" class="name-input" maxlength="18" placeholder="Ex: Goultard, Evangelyne..." oninput="updateCreatePreview()">
+          </div>
+          <div><span class="field-label">Classe</span>
+            <div class="cc-class-grid" id="cc-class-grid"></div>
+          </div>
+          <div><span class="field-label">Couleur des vêtements</span>
+            <div class="color-swatches" id="cc-color-swatches"></div>
+          </div>
+        </div>
+      </div>
+      <div class="create-actions">
+        <button class="big-menu-btn btn-back" onclick="returnToMainMenu()">← Retour</button>
+        <button class="big-menu-btn btn-play" style="flex:1;max-width:300px;" onclick="confirmCharacterCreation()">🚀 Entrer dans Incarnam</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCÈNES EXPLORATION -->
+  <div id="overworld-screen"><canvas id="overworldCanvas"></canvas></div>
+  <div id="interior-screen"><canvas id="interiorCanvas"></canvas></div>
+
+  <!-- HUD GLOBAL DOFUS RETRO -->
+  <div id="global-hud-layer">
+    <div id="hud-top-left">
+      <span id="mm-biome-label" class="mm-biome-tag">🏛️ Temple Céleste</span>
+      <span id="hud-zone-lvl-badge" class="mm-biome-tag" style="display:none;"></span>
+      <span id="hud-coords-badge" style="color:#5c4932;">(19, 119)</span>
+    </div>
+    <div id="hud-utility-buttons">
+      <button class="hud-utility-btn" onclick="openHudModal('pause-menu-modal')" data-tip="Options" aria-label="Options"><span class="hud-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.2 14 4l1.5-.8 2 1.2-.1 1.8 1.1 1.2 1.8.4v2.4l-1.6.9-.5 1.6.5 1.6 1.6.9v2.4l-1.8.4-1.1 1.2.1 1.8-2 1.2-1.5-.8-2 .8-1-1.5-1.8-.2-1.1 1.1-2.2-.8.1-1.8-1.1-1.2-1.8-.4v-2.4l1.6-.9.5-1.6-.5-1.6-1.6-.9V8.1l1.8-.4 1.1-1.2-.1-1.8 2.2-.8 1.1 1.1 1.8-.2z" fill="#d6c49e" stroke="#5c4932" stroke-width="1.5"/><circle cx="12" cy="12" r="3.3" fill="#5c4932"/><circle cx="12" cy="12" r="1.3" fill="#f5ebd6"/></svg></span></button>
+      <button class="hud-utility-btn logout" onclick="quitToMainMenu()" data-tip="Quitter" aria-label="Quitter"><span class="hud-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4.5h8.5v15H5z" fill="#f5ebd6" stroke="#7f1d1d" stroke-width="1.6"/><path d="M9.5 12h10m-3.5-3.5L19.5 12 16 15.5" fill="none" stroke="#7f1d1d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.5" cy="12" r=".8" fill="#7f1d1d"/></svg></span></button>
+    </div>
+
+    <div id="dofus-bottom-hud">
+      <div id="hud-minimap-wrap">
+        <div class="mm-canvas-holder">
+          <canvas id="minimapCanvas" width="560" height="312"></canvas>
+          <div class="mm-zoom-controls">
+            <button class="mm-zoom-btn" onclick="zoomMinimap(-0.2)" aria-label="Dézoomer">−</button><button class="mm-zoom-btn" onclick="zoomMinimap(0.2)" aria-label="Zoomer">+</button>
+          </div>
+          <button class="mm-expand-btn" onclick="openHudModal('big-minimap-modal')">🔍 Agrandir</button>
+        </div>
+      </div>
+
+      <div id="hud-chat-wrap">
+        <div class="chat-header"><span id="chat-channel-title">Canal Système / Info</span><div class="chat-channel-tabs" role="group" aria-label="Canal de discussion"><button class="chat-channel-btn active" id="chat-channel-system" onclick="setChatChannel('system')" aria-pressed="true">Info</button><button class="chat-channel-btn" id="chat-channel-combat" onclick="setChatChannel('combat')" aria-pressed="false">Combat</button></div></div>
+        <div id="chat-messages"></div>
+      </div>
+
+      <div id="hud-profile-wrap">
+        <div id="profile-xp-frame" aria-label="Profil du personnage">
+          <div class="profile-card">
+            <div class="profile-avatar-halo"><div class="profile-class-icon" id="profile-class-icon"></div></div>
+            <div class="profile-hp-bar"><span class="profile-hp-heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C7 16.5 3.5 13.4 3.5 9.7 3.5 7 5.6 5 8.1 5c1.6 0 3 .8 3.9 2.1C12.9 5.8 14.3 5 15.9 5c2.5 0 4.6 2 4.6 4.7 0 3.7-3.5 6.8-8.5 10.8z" fill="#fff"/></svg></span><span id="profile-hp-fill" style="width:100%"></span><span class="profile-hp-txt" id="profile-hp-val">60 / 60 PV</span></div>
+            <div class="profile-res profile-pa" title="Points d'Action"><em class="pr-ico"><span class="dofus-icon" data-icon="pa"><span class="di-gem" style="background:#d97706"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.7-5 2.7 1.1-5.5L4 8.7 9.6 8 12 3z" fill="#fff"/></svg></span></span></em><b id="profile-pa-val">5</b></div>
+            <div class="profile-res profile-pm" title="Points de Mouvement"><em class="pr-ico"><span class="dofus-icon" data-icon="pm"><span class="di-gem" style="background:#15803d"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h9V5l7 7-7 7v-5H4v-4z" fill="#fff"/></svg></span></span></em><b id="profile-pm-val">2</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="combat-actions">
+        <div id="combat-countdown"></div>
+        <button class="mini-btn flee" id="btn-abandon" onclick="confirmAbandonCombat()">Abandonner</button>
+        <button class="mini-btn end-turn" id="btn-end-turn" onclick="combatMainAction()">Prêt</button>
+      </div>
+
+      <div id="hud-center-dock">
+        <div id="hud-menu-buttons">
+          <button class="dofus-menu-btn" id="btn-menu-carac" onclick="openHudModal('panel-personnage')" aria-label="Caractéristiques" data-tip="Caractéristiques"><span class="notif-pill" id="notif-stat-pts">0</span><span class="dofus-icon lg"><span class="di-gem" style="background:#7c3aed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5c0 5 8 5 8 9.5s-8 4.5-8 9.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M16 2.5c0 5-8 5-8 9.5s8 4.5 8 9.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M8.6 5.6h6.8M8.6 18.4h6.8M7.2 12h9.6" stroke="#fff" stroke-width="1.5"/></svg></span></span></button>
+          <button class="dofus-menu-btn" id="btn-menu-inv" onclick="openHudModal('panel-inventaire')" aria-label="Inventaire" data-tip="Inventaire"><span class="dofus-icon lg"><span class="di-gem" style="background:#8a5a2b"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 8V6.4C7.5 4.5 9.4 3 12 3s4.5 1.5 4.5 3.4V8" stroke="#fff" stroke-width="2" fill="none"/><rect x="5" y="8" width="14" height="12.5" rx="3" fill="#fff"/><path d="M5 13.5h14" stroke="#8a5a2b" stroke-width="1.4"/><rect x="9.6" y="12.2" width="4.8" height="4" rx="1" fill="#8a5a2b"/></svg></span></span></button>
+          <button class="dofus-menu-btn" id="btn-menu-sorts" onclick="openHudModal('panel-sorts')" aria-label="Sorts" data-tip="Sorts"><span class="notif-pill" id="notif-spell-pts">0</span><span class="dofus-icon lg"><span class="di-gem" style="background:#6d28d9"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l9.5-9.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M15.5 3.5l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1 1-2.4z" fill="#fff"/><path d="M19.8 12.2l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7.7-1.6z" fill="#fff"/></svg></span></span></button>
+          <button class="dofus-menu-btn" id="btn-menu-quetes" onclick="openHudModal('panel-quetes')" aria-label="Quêtes" data-tip="Quêtes"><span class="dofus-icon lg"><span class="di-gem" style="background:#0f766e"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="3.5" width="13" height="17" rx="2" fill="#fff"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5" stroke="#0f766e" stroke-width="1.6" stroke-linecap="round"/></svg></span></span></button>
+          <button class="dofus-menu-btn" onclick="openHudModal('big-minimap-modal')" aria-label="Carte" data-tip="Carte"><span class="dofus-icon lg"><span class="di-gem" style="background:#b45309"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" stroke="#fff" stroke-width="2" fill="none"/><path d="M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3 5.3-2.3z" fill="#fff"/></svg></span></span></button>
+        </div>
+        <div id="hud-hotbar-wrap">
+          <div id="hud-spell-bar"></div>
+          <div id="combat-target-panel" aria-live="polite"></div>
+          <div id="hud-hotbar-tabs" role="group" aria-label="Barre de raccourcis">
+            <button type="button" class="hud-hotbar-tab" id="hotbar-tab-spells" aria-pressed="false" onclick="setHotbarMode('spells')">Sorts</button>
+            <button type="button" class="hud-hotbar-tab" id="hotbar-tab-items" aria-pressed="false" onclick="setHotbarMode('items')">Obj.</button>
+          </div>
+        </div>
+        <div id="spell-panel">
+          <div class="sp-header">
+            <h2 class="s-panel-title" id="s-panel-title">Tes sorts</h2>
+            <span class="s-capital">Capital sorts : <strong id="s-spell-points">0</strong></span>
+            <span class="s-type-wrap"><span class="s-type-label">Type de sort</span><select id="s-type-filter" class="s-type-select" onchange="setSpellTypeFilter(this.value)">
+              <option value="all">Tous types</option>
+              <option value="degats">Dégâts</option>
+              <option value="soins">Soins</option>
+              <option value="bonus">Bonus</option>
+              <option value="retraits">Retraits</option>
+              <option value="placement">Placement</option>
+              <option value="utilitaires">Utilitaires</option>
+            </select></span>
+            <button class="close-btn" onclick="closeSpellPanel()">✕</button>
+          </div>
+          <div class="sp-body"><div id="sp-detail"><div class="sp-detail-placeholder">Clique sur un sort de la liste pour afficher ses détails complets ici.</div></div><div class="sp-list-wrap"><div class="list-stack" id="s-spells-list"></div></div></div>
+        </div>
+        <div id="spell-detail-float" role="dialog" aria-modal="false" aria-label="Détails du sort"></div>
+        <div id="panel-quetes">
+          <div class="sp-header">
+            <h2 class="s-panel-title">Tes quêtes</h2>
+            <button class="close-btn" onclick="closeQuestsPanel()">✕</button>
+          </div>
+          <div class="quest-split">
+            <div class="quest-main" id="quest-main"></div>
+            <div class="quest-list" id="quest-list"></div>
+          </div>
+        </div>
+        <div id="panel-inventaire">
+          <div class="sp-header">
+            <h2 class="s-panel-title">Inventaire</h2>
+            <div class="inv-kamas-box">🪙 <strong id="inv-kamas">0</strong> K</div>
+            <button class="close-btn" onclick="closeInventoryPanel()">✕</button>
+          </div>
+          <div class="inv-split3">
+            <div class="inv-equip-col">
+              <div class="eq-col-title">Équipement porté</div>
+              <div class="paperdoll-grid">
+                <div class="equip-side-col">
+                  <div class="eq-slot" id="eq-collier" onclick="eqSlotClick('collier')" ondblclick="eqSlotDoubleClick('collier')"></div>
+                  <div class="eq-slot" id="eq-anneau1" onclick="eqSlotClick('anneau1')" ondblclick="eqSlotDoubleClick('anneau1')"></div>
+                  <div class="eq-slot" id="eq-anneau2" onclick="eqSlotClick('anneau2')" ondblclick="eqSlotDoubleClick('anneau2')"></div>
+                  <div class="eq-slot" id="eq-ceinture" onclick="eqSlotClick('ceinture')" ondblclick="eqSlotDoubleClick('ceinture')"></div>
+                </div>
+                <div class="paperdoll-center">
+                  <canvas id="invPaperdollCanvas" width="90" height="110"></canvas>
+                  <div style="font-size:.78rem;font-weight:800;color:#5c4932;" id="inv-paperdoll-name">Aventurier</div>
+                  <div style="font-size:.72rem;font-weight:700;color:#9a3412;" id="inv-paperdoll-hp">❤️ 60 PV</div>
+                </div>
+                <div class="equip-side-col">
+                  <div class="eq-slot" id="eq-coiffe" onclick="eqSlotClick('coiffe')" ondblclick="eqSlotDoubleClick('coiffe')"></div>
+                  <div class="eq-slot" id="eq-cape" onclick="eqSlotClick('cape')" ondblclick="eqSlotDoubleClick('cape')"></div>
+                  <div class="eq-slot" id="eq-bottes" onclick="eqSlotClick('bottes')" ondblclick="eqSlotDoubleClick('bottes')"></div>
+                  <div class="eq-slot" id="eq-familier" onclick="eqSlotClick('familier')" ondblclick="eqSlotDoubleClick('familier')"></div>
+                </div>
+              </div>
+              <div class="inv-equip-band">
+                <div class="eq-slot" id="eq-arme" onclick="eqSlotClick('arme')" ondblclick="eqSlotDoubleClick('arme')"></div>
+                <div class="eq-slot" id="eq-bouclier" onclick="eqSlotClick('bouclier')" ondblclick="eqSlotDoubleClick('bouclier')"></div>
+              </div>
+              <div class="eq-col-title">Emplacements Dofus</div>
+              <div class="eq-dofus-grid">
+                <div class="eq-slot dofus-slot" id="eq-dofus1" onclick="eqSlotClick('dofus1')" ondblclick="eqSlotDoubleClick('dofus1')"></div>
+                <div class="eq-slot dofus-slot" id="eq-dofus2" onclick="eqSlotClick('dofus2')" ondblclick="eqSlotDoubleClick('dofus2')"></div>
+                <div class="eq-slot dofus-slot" id="eq-dofus3" onclick="eqSlotClick('dofus3')" ondblclick="eqSlotDoubleClick('dofus3')"></div>
+                <div class="eq-slot dofus-slot" id="eq-dofus4" onclick="eqSlotClick('dofus4')" ondblclick="eqSlotDoubleClick('dofus4')"></div>
+                <div class="eq-slot dofus-slot" id="eq-dofus5" onclick="eqSlotClick('dofus5')" ondblclick="eqSlotDoubleClick('dofus5')"></div>
+                <div class="eq-slot dofus-slot" id="eq-dofus6" onclick="eqSlotClick('dofus6')" ondblclick="eqSlotDoubleClick('dofus6')"></div>
+              </div>
+              <div class="pods-gauge">
+                <div class="pods-gauge-top"><span>Pods</span><span id="pods-gauge-text">0 / 50</span></div>
+                <div class="pods-bar-bg"><div class="pods-bar-fill" id="pods-bar-fill"></div></div>
+              </div>
+            </div>
+            <div class="inv-bag-col">
+              <div class="bag-tabs">
+                <button class="bag-tab active" onclick="setBagFilter('all',this)">Tout</button>
+                <button class="bag-tab" onclick="setBagFilter('equip',this)">Équipement</button>
+                <button class="bag-tab" onclick="setBagFilter('consumable',this)">Consommables</button>
+                <button class="bag-tab" onclick="setBagFilter('resource',this)">Ressources</button>
+                <button class="bag-tab" onclick="setBagFilter('quest',this)">Quêtes</button>
+              </div>
+              <div class="inv-grid" id="inv-grid-container"></div>
+            </div>
+            <div class="inv-detail-col" id="inv-detail"></div>
+          </div>
+        </div>
+        <div id="panel-personnage">
+          <div class="sp-header">
+            <h2 class="s-panel-title" id="p-char-title">Caractéristiques</h2>
+            <span class="s-capital">Capital disponible : <strong style="color:#9a3412;" id="c-stat-points">0</strong></span>
+            <button class="close-btn" onclick="closeCaracPanel()">✕</button>
+          </div>
+          <div id="tab-content-carac" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="carac-header-box">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+                <strong id="cp-name" style="font-size:1.05rem;color:#78350f;">Aventurier</strong>
+                <span id="cp-lvl" style="font-size:.84rem;font-weight:900;color:#92400e;">Niv. 1</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:.78rem;font-weight:700;margin-top:7px;">
+                <span style="color:#5c4932;">Expérience</span><span id="p-stat-xp-text">0 / 100 XP</span></div>
+              <div class="xp-bar-bg" style="margin-top:3px;">
+                <div class="xp-bar-fill" id="p-stat-xp-bar" style="width:0%;"></div>
+              </div>
+            </div>
+            <div class="derived-grid" id="carac-primary-grid"></div>
+            <div class="carac-section-title">Caractéristiques boostables</div>
+            <div class="carac-table" id="carac-main-list"></div>
+            <div class="carac-section-title">Autres caractéristiques</div>
+            <div class="derived-grid" id="carac-derived-grid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="big-minimap-modal" role="dialog" aria-modal="false" aria-label="Carte du monde">
+      <div class="modal-box" style="align-items:center;">
+        <div class="modal-header" style="width:100%;">
+          <h2>Carte d'Incarnam</h2><button class="close-btn" onclick="closeAllHudModals()">✕</button>
+        </div>
+        <div style="position:relative;width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;">
+          <div id="big-map-banner">
+            <div class="bmr-region">Région : Incarnam</div>
+            <div class="bmr-zone" id="big-map-zone-name"></div>
+          </div>
+          <canvas id="bigMinimapCanvas" width="540" height="540"
+            style="border-radius:10px;border:2px solid #6e5638;background:#7dd3fc;cursor:grab;display:block;touch-action:none;"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALES HUD -->
+  <div class="modal-overlay" id="panel-marchand">
+    <div class="modal-box marchand-box">
+      <div class="sp-header">
+        <h2 class="s-panel-title">🍺 Marchand de la taverne</h2>
+        <span class="s-capital">🪙 <strong id="marchand-kamas">0</strong> K</span>
+        <button class="close-btn" onclick="closeAllHudModals()">✕</button>
+      </div>
+      <div class="marchand-list" id="marchand-list"></div>
+    </div>
+  </div>
+
+  <div class="recap-overlay" id="combat-recap-overlay">
+    <div class="dofus-recap" role="dialog" aria-modal="true" aria-labelledby="recap-title">
+      <div class="recap-header">
+        <div class="recap-title" id="recap-title">🏆 Victoire</div>
+        <div class="recap-center">
+          <div class="recap-duration" id="recap-duration">Durée : 00:00:00 (1 tour)</div>
+          <div class="recap-bonus">Pas de bonus</div>
+        </div>
+        <button class="recap-close" onclick="closeCombatRecap()" aria-label="Fermer">✖</button>
+      </div>
+      <table class="recap-table">
+        <thead>
+          <tr><th style="width:29%;">Nom</th><th style="width:9%;">Niv.</th><th style="width:24%;">XP gagnée</th><th style="width:13%;">Kamas</th><th style="width:25%;">Objets gagnés</th></tr>
+        </thead>
+        <tbody>
+          <tr class="recap-section-row"><td colspan="5">Gagnants</td></tr>
+        </tbody>
+        <tbody id="recap-winners"></tbody>
+        <tbody>
+          <tr class="recap-section-row"><td colspan="5">Perdants</td></tr>
+        </tbody>
+        <tbody id="recap-losers"></tbody>
+      </table>
+      <div class="recap-footer"><button class="recap-footer-btn" onclick="closeCombatRecap()">Fermer</button></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="pause-menu-modal">
+    <div class="modal-box" style="max-width:410px;text-align:center;">
+      <div class="modal-header">
+        <h2>Options</h2><button class="close-btn" onclick="closeAllHudModals()">✕</button>
+      </div>
+      <div class="menu-btn-stack">
+        <button class="big-menu-btn btn-create" onclick="launchTestCombat()">⚔️ Combat Tactique (Test)</button>
+        <button class="big-menu-btn btn-play" onclick="manualSaveGame()">💾 Sauvegarder la partie</button>
+      </div>
+      <div class="test-btn-row">
+        <button class="test-btn" onclick="grantExperience(50)">+50 XP</button>
+        <button class="test-btn" onclick="testLevelUp(1)">+1 Niveau</button>
+        <button class="test-btn" onclick="testJumpLevel101()">Passer Niv. 101</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="zaap-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="zaap-modal-title">🌀 Réseau des Zaaps</h2>
+        <button class="close-btn" onclick="closeAllHudModals()">✕</button>
+      </div>
+      <div class="zaap-subbar">
+        <span id="zaap-origin-label">Zaap actuel : -</span><span style="color:#9a3412;font-weight:900;">🪙 Bourse : <span id="zaap-kamas-display">0</span>
+        Kamas</span></div>
+      <div class="list-stack" id="zaap-destinations-list"></div>
+    </div>
+  </div>
+
+  <!-- SCÈNE COMBAT -->
+  <div id="combat-screen">
+    <canvas id="combatCanvas"></canvas>
+    <div id="combat-turn-notice"><span id="combat-turn-notice-text"></span></div>
+    <div id="combat-challenges"></div>
+    <div id="combat-timeline"></div>
+    <div id="combat-banner"><span id="combat-banner-text">Choisis ta case de placement (bleue), puis clique sur Prêt (bouton à droite du profil).</span></div>
+  </div>
+
+  <div class="modal-overlay" id="mob-inspect-modal">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="modal-header"><h2 id="mob-inspect-title">\ud83d\udd0d Groupe de monstres</h2></div>
+      <div id="mob-inspect-body"></div>
+      <div class="menu-btn-stack" style="align-items:center;">
+        <button class="big-menu-btn btn-back" onclick="closeAllHudModals()">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="abandon-confirm-modal">
+    <div class="modal-box" style="max-width:400px;text-align:center;">
+      <div class="modal-header"><h2>🏳️ Abandonner le combat</h2><button class="close-btn" onclick="closeAllHudModals()">✕</button></div>
+      <p style="font-weight:700;color:#5c4932;font-size:.92rem;">Es-tu sûr de vouloir abandonner ?<br>Le combat sera perdu (écran Défaite) et tu ne gagneras aucun butin.</p>
+      <div class="menu-btn-stack" style="flex-direction:row;justify-content:center;gap:10px;">
+        <button class="big-menu-btn btn-back" onclick="closeAllHudModals()">❌ Annuler</button>
+        <button class="big-menu-btn btn-create" onclick="closeAllHudModals(); abandonCombat();">🏳️ Oui, abandonner</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="action-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="action-confirm-title">
+    <div class="modal-box">
+      <div class="modal-header"><h2 id="action-confirm-title">Question</h2></div>
+      <p class="action-confirm-message" id="action-confirm-message"></p>
+      <div class="action-confirm-actions">
+        <button type="button" class="big-menu-btn btn-play" onclick="acceptActionConfirmation()">Oui</button>
+        <button type="button" class="big-menu-btn btn-back" onclick="cancelActionConfirmation()">Non</button>
+      </div>
+    </div>
+  </div>
+
+
+  <script src="js/data/classes.js"></script>
+  <script src="js/save-storage.js"></script>
+  <script src="js/game.js"></script>
+</div>
+
+  <div id="mob-context-menu"></div>
+  <div id="pnj-context-menu"></div>
+  <div id="zaap-context-menu"></div>
+  <div id="mob-hover-tip"></div>
+  <div id="hotbar-hover-tip"></div>
+  <div id="stat-hover-tip"></div>
+</body>
+
+</html>
