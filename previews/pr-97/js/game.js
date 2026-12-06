@@ -128,6 +128,7 @@
       { id: 'anneau_vent',  name: 'Anneau Brise-Vent',     icon: '💍', cat: 'equip', slotType: 'anneau',   qty: 1, stats: { chance: 10, dommages: 3 }, desc: '+10 Chance, +3 Dommages' },
       { id: 'ceint_cuir',   name: 'Ceinture en Cuir',      icon: '🎗️', cat: 'equip', slotType: 'ceinture', qty: 1, stats: { tacle: 10, fuite: 10, bouclierPct: 10 }, desc: '+10 Tacle, +10 Fuite, +10% Bouclier' },
       { id: 'bottes_cuir',  name: 'Bottes du Voyageur',    icon: '🥾', cat: 'equip', slotType: 'bottes',   qty: 1, stats: { pm: 1, res_pm: 10 }, desc: '+1 PM, +10 Résistance PM' },
+      { id: 'beta_test',    name: 'Bêta test',              icon: '🧪', cat: 'equip', slotType: 'familier', qty: 1, lvl: 1, betaItem: true, stats: { pa: 6, pm: 6, fuite: 200 }, desc: '+6 PA, +6 PM, +200 Fuite — objet de test' },
       { id: 'chacha',       name: 'Familier Chacha',       icon: '🐱', cat: 'equip', slotType: 'familier', qty: 1, stats: { retrait_pa: 12, res_pa: 10 }, desc: '+12 Retrait PA, +10 Résistance PA' },
       { id: 'dofus_pourpre',name: 'Dofus Pourpre (Éclat)', icon: '🥚', cat: 'equip', slotType: 'dofus',    qty: 1, stats: { puissance: 15, bouclier: 5 }, desc: '+15 Puissance, +5 Bouclier' },
       { id: 'pain_inc',     name: "Pain d'Incarnam",       icon: '🥖', cat: 'consumable', lvl: 3, hpRestore: 7, qty: 3, desc: 'Restaure 7 PV (hors combat).' },
@@ -430,7 +431,7 @@
       unequipSlot(k);
     }
     function sellPriceItem(item) {
-      if (!item || item.cat === 'quest') return 0;
+      if (!item || item.cat === 'quest' || item.betaItem) return 0;
       if (item.cat === 'equip') return 10 + 5 * (item.lvl || 1);
       if (item.cat === 'consumable') return 2;
       return 1;
@@ -440,6 +441,7 @@
       if (idx < 0) return;
       const it = player.inventory[idx];
       if (it.cat === 'quest') { showToast('Objet de quête : impossible à détruire.'); return; }
+      if (it.betaItem) { showToast('Objet de test : impossible à détruire.'); return; }
       const n = it.qty || 1;
       showActionConfirmation('Question', `Veux-tu vraiment détruire ${n} × ${it.name} ?`, () => destroyItemStackConfirmed(id));
     }
@@ -448,6 +450,7 @@
       if (idx < 0) return;
       const it = player.inventory[idx];
       if (it.cat === 'quest') { showToast('Objet de quête : impossible à détruire.'); return; }
+      if (it.betaItem) { showToast('Objet de test : impossible à détruire.'); return; }
       const n = it.qty || 1;
       player.inventory.splice(idx, 1);
       invDetailId = null;
@@ -1009,12 +1012,20 @@
       player.hp = typeof save.hp === 'number' ? Math.max(1, Math.min(getPlayerMaxHp(), save.hp)) : getPlayerMaxHp();
       player.spellLevels = save.spellLevels || {}; unlockEligibleSpells(); normalizeSpellBar(save.spellBar);
       player.inventory = Array.isArray(save.inventory) ? save.inventory : JSON.parse(JSON.stringify(DEFAULT_INVENTORY));
+      let betaTestAdded = false;
+      const alreadyHasBetaTest = player.inventory.some(item => item && item.id === 'beta_test') || Object.values(player.equipment).some(item => item && item.id === 'beta_test');
+      if (!alreadyHasBetaTest && player.inventory.length < INVENTORY_SLOT_COUNT) {
+        const betaTestItem = DEFAULT_INVENTORY.find(item => item.id === 'beta_test');
+        if (betaTestItem) { player.inventory.push(JSON.parse(JSON.stringify(betaTestItem))); betaTestAdded = true; }
+      }
       normalizeItemBar(save.itemBar);
       player.quests = save.quests ? { ...save.quests } : {};
       zaaps_decouverts = save.zaaps ? { ...save.zaaps } : {}; minimapBaseImage = null; bigMapBaseImage = null;
       if (typeof save.wx === 'number' && typeof save.wy === 'number' && isWorldPosWalkable(save.wx, save.wy, OW_COLS, OW_ROWS, worldMap)) { owPlayer.wx = save.wx; owPlayer.wy = save.wy; }
       else spawnPlayerAtClassStatue(player.classId);
-      owPlayer.waypoints = []; owPlayer.pendingZaap = null; owPlayer.pendingPortal = null; owPlayer.pendingMob = null; launchOverworldFromMenu(false);
+      owPlayer.waypoints = []; owPlayer.pendingZaap = null; owPlayer.pendingPortal = null; owPlayer.pendingMob = null;
+      if (betaTestAdded) saveGameState();
+      launchOverworldFromMenu(false);
     }
 
     function launchOverworldFromMenu(isNew) {
@@ -1465,9 +1476,11 @@
       if (sp.kind === 'shield') return Math.round((base + getTotalStat('bouclier')) * (1 + getTotalStat('bouclierPct') / 100));
       const pct = getTotalStat(sp.statKey) + getTotalStat('puissance') + (pf ? getBuffVal(pf, 'puissance') : 0);
       const flat = (sp.kind === 'heal' ? getTotalStat('soins') : getTotalStat('dommages')) + (pf ? getBuffVal(pf, 'dommages') : 0);
-      return Math.round(base * (1 + pct / 100)) + flat;
+      const modifiedDamage = Math.round(base * (1 + pct / 100)) + flat;
+      const finalDamagePct = pf && (sp.kind === 'damage' || sp.kind === 'debuff') ? getBuffVal(pf, 'finalDamage') : 0;
+      return Math.round(modifiedDamage * (1 + finalDamagePct / 100));
     }
-    const BUFF_LABELS = { dommages: v => '+' + v + ' de dommages', puissance: v => 'Augmente les dommages de ' + v + ' %', vitalite: v => '+' + v + ' en vitalité', po: v => '+' + v + ' à la portée', crit: v => '+' + v + ' aux coups critiques', pa: v => '+' + v + ' PA', renvoi: v => 'Renvoie ' + v + ' dommages' };
+    const BUFF_LABELS = { dommages: v => '+' + v + ' de dommages', puissance: v => 'Augmente les dommages de ' + v + ' %', finalDamage: v => '+' + v + ' % de dégâts finaux', vitalite: v => '+' + v + ' en vitalité', po: v => '+' + v + ' à la portée', crit: v => '+' + v + ' aux coups critiques', pa: v => '+' + v + ' PA', renvoi: v => 'Renvoie ' + v + ' dommages' };
     function spellBuffText(sp, lvl) { const b = sp.buff, i = spellRankIdx(lvl), v = Array.isArray(b.vals) ? b.vals[i] : b.vals, t = Array.isArray(b.turns) ? b.turns[i] : b.turns; return (BUFF_LABELS[b.type] || (x => 'Bonus ' + x))(v) + ' (' + t + ' tour' + (t > 1 ? 's' : '') + ')'; }
 
     let spellTypeFilter = 'all';
@@ -1570,7 +1583,7 @@
         if (sp.selfPct) lines.push({ icon: 'vitality', text: `Contrecoup : ${sp.selfPct} % des PV du lanceur` });
       }
       if (sp.kind === 'buff') {
-        const buffIcons = { po: 'range', dommages: 'boost', puissance: 'boost', pa: 'pa', vitalite: 'vitality', crit: 'boost', renvoi: 'shield' };
+        const buffIcons = { po: 'range', dommages: 'boost', puissance: 'boost', finalDamage: 'boost', pa: 'pa', vitalite: 'vitality', crit: 'boost', renvoi: 'shield' };
         lines.push({ icon: buffIcons[sp.buff.type] || 'boost', text: spellBuffText(sp, lvl) });
         if (sp.selfPct) lines.push({ icon: 'vitality', text: `Contrecoup : ${sp.selfPct} % des PV du lanceur` });
       }
@@ -3734,7 +3747,15 @@
         if (kind === 'buff') {
           const b = selectedSpell.buff, bVal = Array.isArray(b.vals) ? b.vals[spellRankIdx(spLvl)] : b.vals, bTurns = Array.isArray(b.turns) ? b.turns[spellRankIdx(spLvl)] : b.turns;
           if (b.type === 'vitalite') { pf.maxHp += bVal; pf.hp += bVal; }
-          applyFighterBuff(pf, b.type, bVal, bTurns);
+          // Mutilation : chaque lancer ajoute une instance indépendante de +5 % dégâts finaux.
+          if (b.type === 'finalDamage') fighterBuffs(pf).push({ key: b.type, val: bVal, turns: bTurns, source: selectedSpell.id });
+          else applyFighterBuff(pf, b.type, bVal, bTurns);
+          if (selectedSpell.selfPct) {
+            const selfDamage = Math.max(1, Math.round(pf.maxHp * selectedSpell.selfPct / 100));
+            const actualSelfDamage = Math.min(selfDamage, Math.max(0, pf.hp - 1));
+            pf.hp -= actualSelfDamage;
+            if (actualSelfDamage > 0) { addCombatFloatingText(`-${actualSelfDamage} PV`, pf.x, pf.y, '#fb923c'); addCombatLog(`💢 ${selectedSpell.name} : -${actualSelfDamage} PV`, '#fb923c'); }
+          }
           addCombatFloatingText('✨ ' + selectedSpell.name, pf.x, pf.y, '#facc15');
           addCombatLog(`✨ ${selectedSpell.name} : ${spellBuffText(selectedSpell, spLvl)}`, '#facc15');
         } else if (kind === 'heal') {
@@ -3823,6 +3844,8 @@
     function endPlayerTurn() {
       if (!combatState || combatState.phase !== 'FIGHT' || combatState.turn!=='PLAYER' || combatState.activeMove || combatState.combatEnded) return;
       const { playerFighter: pf } = combatState;
+      // Le bonus de Mutilation expire à la fin du tour du Iop, avant le tour ennemi.
+      pf.buffs = fighterBuffs(pf).filter(b => b.source !== 'mutilation');
       combatState.selectedSpell = null; combatState.spellRangeTiles.clear(); combatState.reachableTiles.clear();
       combatState.rounds += 1; combatState.turn = 'ENEMY'; updateCombatUI(); setTimeout(runEnemyCombatTurn, 400);
     }
