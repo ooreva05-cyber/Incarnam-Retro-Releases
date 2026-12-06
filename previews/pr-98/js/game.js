@@ -1012,12 +1012,20 @@
       player.hp = typeof save.hp === 'number' ? Math.max(1, Math.min(getPlayerMaxHp(), save.hp)) : getPlayerMaxHp();
       player.spellLevels = save.spellLevels || {}; unlockEligibleSpells(); normalizeSpellBar(save.spellBar);
       player.inventory = Array.isArray(save.inventory) ? save.inventory : JSON.parse(JSON.stringify(DEFAULT_INVENTORY));
+      let betaTestAdded = false;
+      const alreadyHasBetaTest = player.inventory.some(item => item && item.id === 'beta_test') || Object.values(player.equipment).some(item => item && item.id === 'beta_test');
+      if (!alreadyHasBetaTest && player.inventory.length < INVENTORY_SLOT_COUNT) {
+        const betaTestItem = DEFAULT_INVENTORY.find(item => item.id === 'beta_test');
+        if (betaTestItem) { player.inventory.push(JSON.parse(JSON.stringify(betaTestItem))); betaTestAdded = true; }
+      }
       normalizeItemBar(save.itemBar);
       player.quests = save.quests ? { ...save.quests } : {};
       zaaps_decouverts = save.zaaps ? { ...save.zaaps } : {}; minimapBaseImage = null; bigMapBaseImage = null;
       if (typeof save.wx === 'number' && typeof save.wy === 'number' && isWorldPosWalkable(save.wx, save.wy, OW_COLS, OW_ROWS, worldMap)) { owPlayer.wx = save.wx; owPlayer.wy = save.wy; }
       else spawnPlayerAtClassStatue(player.classId);
-      owPlayer.waypoints = []; owPlayer.pendingZaap = null; owPlayer.pendingPortal = null; owPlayer.pendingMob = null; launchOverworldFromMenu(false);
+      owPlayer.waypoints = []; owPlayer.pendingZaap = null; owPlayer.pendingPortal = null; owPlayer.pendingMob = null;
+      if (betaTestAdded) saveGameState();
+      launchOverworldFromMenu(false);
     }
 
     function launchOverworldFromMenu(isNew) {
