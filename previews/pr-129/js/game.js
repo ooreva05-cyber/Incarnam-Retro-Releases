@@ -3194,14 +3194,13 @@ function removeOneFromBag(id) {
       const m = owHoverMob, stars = groupStars(m);
       let starsHtml = '';
       starsHtml = mobStarsHtml(stars);
-      const name = m.members.map(member => MOB_TYPES[member.type].name).join(', ');
-      // 4b (C1, hors combat) : plus de liste de noms/niveaux (les niveaux cumules
-      // suffisent) ni de PV ; un badge signale la presence d'une espece rare.
-      const hasRare = m.members.some(mb => MOB_TYPES[mb.type].rare);
-      tip.innerHTML = '<div class="mht-name">' + escapeHtml(name) + (hasRare ? ' <span class="mht-badge-rare">Rare</span>' : '') + '</div>'
-        + '<div>Niveau ' + m.totalLevel + '</div>'
+      // 4b (retour test) : au-dessus des etoiles, uniquement le niveau du groupe ;
+      // en dessous, les noms un par un avec (Niv. X), l'espece rare en violet ;
+      // pas de PV. Pas de badge ecrit : la couleur du nom signale la rarete.
+      tip.innerHTML = '<div>Niveau ' + m.totalLevel + '</div>'
         + '<div class="mht-stars">' + starsHtml + '</div>'
-        + '<div class="mht-xp">XP : ~' + m.xpGain + '</div>';
+        + '<div class="mht-xp">XP : ~' + m.xpGain + '</div>'
+        + '<div class="mht-members">' + m.members.map(mb => (MOB_TYPES[mb.type].rare ? '<span class="mht-rare">' + MOB_TYPES[mb.type].name + '</span>' : MOB_TYPES[mb.type].name) + ' (Niv. ' + mb.level + ')').join('<br>') + '</div>';
       const p = owGroupScreenPos(m.wx, m.wy);
       tip.style.display = 'block';
       const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -4989,7 +4988,10 @@ function removeOneFromBag(id) {
       if (!combatState || combatState.phase !== 'FIGHT' || combatState.turn!=='PLAYER' || combatState.activeMove || combatState.combatEnded) return;
       const { playerFighter: pf } = combatState;
       combatState.selectedSpell = null; combatState.spellRangeTiles.clear(); combatState.reachableTiles.clear();
-      combatState.rounds += 1; combatState.turn = 'ENEMY'; updateCombatUI(); setTimeout(runEnemyCombatTurn, 400);
+      // Le numero de tour avance quand la sequence revient au PREMIER combattant
+      // de la timeline (turnOrder[0]), pas quand le joueur termine son tour.
+      if (combatState.turnOrder[0] !== pf) combatState.rounds += 1;
+      combatState.turn = 'ENEMY'; updateCombatUI(); setTimeout(runEnemyCombatTurn, 400);
     }
 
     function runEnemyCombatTurn() {
@@ -5263,6 +5265,8 @@ function removeOneFromBag(id) {
       const pf = combatState.playerFighter;
       beginFighterTurn(pf);
       if (pf.hp <= 0) { combatState.combatEnded = true; addCombatLog('💀 Vous êtes vaincu !', '#ef4444'); setChatChannel('system'); setTimeout(showCombatDefeatPanel, 800); return; }
+      // Retour au premier combattant de la timeline : nouveau tour.
+      if (combatState.turnOrder[0] === pf) combatState.rounds += 1;
       pf.pa = pf.maxPa + getBuffVal(pf, 'pa'); pf.pm = Math.max(0, pf.maxPm + getBuffVal(pf, 'pm'));
       combatState.turn = 'PLAYER'; showTurnCard(combatState.playerFighter); beginTurnTimer(); computeCombatReachable(); updateCombatUI();
     }
