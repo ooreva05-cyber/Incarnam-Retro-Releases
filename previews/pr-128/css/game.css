@@ -2896,8 +2896,8 @@
 
     #combat-challenges {
       position: absolute;
-      top: 64px;
-      right: 14px;
+      top: 128px;
+      left: 14px;
       display: flex;
       gap: 6px;
       z-index: 6;
@@ -2950,6 +2950,7 @@
       font-size: .86rem;
       font-weight: 800;
       color: #78350f;
+      max-width: 190px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis
@@ -3176,13 +3177,11 @@
       filter: grayscale(1)
     }
 
-    /* Ancree en top (et non bottom) : les elements zoomes via var(--ui-scale)
-       resolvent mal les decalages bottom face au bandeau du bas ; top reste fiable. */
+/* Compacte : icone + barre de vie seulement ; ancre top fiable avec le zoom. */
     #combat-timeline {
       position: absolute;
-      top: 108px;
+      top: 64px;
       right: 14px;
-      width: 240px;
       max-height: calc(100% - 380px);
       overflow-y: auto;
       display: flex;
@@ -3192,36 +3191,34 @@
       pointer-events: auto
     }
 
-    .timeline-header {
-      text-align: center;
-      font-size: .62rem;
-      font-weight: 900;
-      letter-spacing: 1px;
-      color: #78350f;
-      background: linear-gradient(180deg, #efe4ce, #dfd0b2);
-      border: 2px solid #6e5638;
-      border-radius: 8px;
-      padding: 3px 6px
-    }
 
     .timeline-entry {
+      position: relative;
       display: flex;
       align-items: stretch;
-      gap: 7px;
-      min-height: 40px;
-      padding: 4px 7px;
-      border-radius: 10px;
+      gap: 5px;
+      min-height: 38px;
+      padding: 3px 5px;
+      border-radius: 9px;
       background: linear-gradient(180deg, #f5ebd6, #dfd0b2);
       border: 2px solid #6e5638
     }
 
-    .timeline-entry.enemy {
-      border-color: #ef4444
+    .timeline-entry.active {
+      border-color: #f97316;
+      box-shadow: 0 0 9px rgba(249, 115, 22, .6)
     }
 
-    .timeline-entry.active {
-      border-color: #2563eb;
-      box-shadow: 0 0 9px rgba(37, 99, 235, .55)
+    /* Curseur de tour : fleche orange a gauche de l'icone du combattant actif. */
+    .timeline-entry.active::before {
+      content: '\25B6';
+      position: absolute;
+      left: -12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 9px;
+      color: #f97316;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, .45)
     }
 
     .tl-portrait {
@@ -3243,34 +3240,6 @@
       height: 20px
     }
 
-    .tl-info {
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 2px;
-      min-width: 0;
-      flex: 1 1 auto
-    }
-
-    .timeline-entry.enemy strong {
-      color: #991b1b
-    }
-
-    .timeline-entry strong {
-      font-size: .6rem;
-      color: #2c2216;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      flex: 0 0 auto;
-      line-height: 1.15
-    }
-
-    .tl-lvl {
-      font-size: .55rem;
-      font-weight: 700;
-      color: #5c4932
-    }
 
     .tl-vbar {
       position: relative;
@@ -3289,6 +3258,10 @@
       left: 0;
       right: 0;
       background: linear-gradient(180deg, #f87171, #b91c1c)
+    }
+
+    .timeline-entry.enemy .tl-vbar-hp {
+      background: linear-gradient(180deg, #60a5fa, #2563eb)
     }
 
     .tl-vbar-shield {

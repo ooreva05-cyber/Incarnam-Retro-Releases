@@ -3287,6 +3287,12 @@ function removeOneFromBag(id) {
       f.style.setProperty('--xp-progress', pct + '%');
     }
     // Etape 4 (C2) : encart du combattant actif, haut-gauche (illustration + nom + niveau).
+    function turnCardSubtitle(fighter) {
+      const tour = 'Tour ' + (combatState ? (combatState.rounds || 1) : 1) + ' · ';
+      if (!fighter || fighter === (combatState ? combatState.playerFighter : null)) return tour + 'À toi de jouer !';
+      if (combatState && Array.isArray(combatState.enemies) && combatState.enemies.includes(fighter)) return tour + 'À l’adversaire de jouer !';
+      return tour + 'À l’allié de jouer !';
+    }
     function showTurnCard(fighter, subtitle) {
       const box = document.getElementById('combat-turn-notice');
       if (!box) return;
@@ -3300,13 +3306,13 @@ function removeOneFromBag(id) {
         portrait.innerHTML = CLASS_ICON_SVG[getCurrentClass().id] || CLASS_ICON_SVG.iop;
         nameEl.textContent = player.name;
         lvlEl.textContent = 'Niv. ' + player.level;
-        subEl.textContent = subtitle || '\u00c0 toi de jouer !';
+        subEl.textContent = subtitle || turnCardSubtitle(fighter);
       } else {
         const def = MOB_TYPES[fighter.type];
         portrait.textContent = def ? def.icon : '\u2753';
         nameEl.textContent = fighter.name;
         lvlEl.textContent = 'Niv. ' + fighter.level;
-        subEl.textContent = subtitle || '';
+        subEl.textContent = subtitle || turnCardSubtitle(fighter);
       }
       box.style.display = 'flex';
     }
@@ -4323,8 +4329,17 @@ function removeOneFromBag(id) {
       const redShuffled = (redCells.length ? redCells : (arena.mTile ? [arena.mTile] : [])).slice().sort(() => Math.random() - 0.5);
       if (!redShuffled.length) redShuffled.push({ x: 0, y: 0 });
       const redKeys = new Set(redCells.map(c => c.x + ',' + c.y));
+      // Correctif retour test 4a : une case de spawn par monstre, jamais de
+      // doublon (le modulo reattribuait la meme case quand il manquait de cases).
+      const usedSpawn = new Set();
       const enemies = members.map((mb, i) => {
-        const d = getMobMemberDef(mb.type, mb.level), es = redShuffled[i % redShuffled.length];
+        const d = getMobMemberDef(mb.type, mb.level);
+        let es = redShuffled.find(c => !usedSpawn.has(c.x + ',' + c.y));
+        if (!es) {
+          const extra = collectSpawnCells(arena.grid, arena.mTile, arena.formation.offsets, members.length + redCells.length, usedSpawn);
+          es = extra.find(c => !usedSpawn.has(c.x + ',' + c.y)) || es;
+        }
+        if (es) usedSpawn.add(es.x + ',' + es.y);
         return { name: d.name, type: mb.type, level: d.level, x: es.x, y: es.y, renderX: es.x, renderY: es.y,
           hp: d.hp, maxHp: d.hp, hoverDisplayHp: d.hp, shield: 0, pa: d.pa, maxPa: d.pa, pm: d.pm, maxPm: d.pm, dmg: d.dmg, init: d.init,
           force: d.elemStats.force, intelligence: d.elemStats.intelligence, chance: d.elemStats.chance, agilite: d.elemStats.agilite, puissance: d.puissance,
@@ -4675,10 +4690,6 @@ function removeOneFromBag(id) {
       const box = document.getElementById('combat-timeline'); if (!box) return; box.innerHTML = '';
       if (!combatState || combatState.combatEnded) return;
       const order = (combatState.turnOrder && combatState.turnOrder.length) ? combatState.turnOrder : [combatState.playerFighter];
-      const header = document.createElement('div');
-      header.className = 'timeline-header';
-      header.textContent = 'Tour ' + (combatState.rounds || 1);
-      box.appendChild(header);
       order.forEach(f => {
         if (!f || f.hp <= 0) return;
         const isAlly = f === combatState.playerFighter;
@@ -4687,8 +4698,8 @@ function removeOneFromBag(id) {
         div.className = `timeline-entry ${isAlly ? 'ally' : 'enemy'} ${isActive ? 'active' : ''}`;
         const pct = Math.max(0, Math.min(100, Math.round((f.hp / f.maxHp) * 100)));
         const shieldPct = f.maxHp ? Math.max(0, Math.min(100 - pct, Math.round(((f.shield || 0) / f.maxHp) * 100))) : 0;
-        const lvl = isAlly ? player.level : f.level;
-        div.innerHTML = `<span class="tl-portrait">${isAlly ? (CLASS_ICON_SVG[getCurrentClass().id] || CLASS_ICON_SVG.iop) : (MOB_TYPES[f.type] ? MOB_TYPES[f.type].icon : '\u2753')}</span><span class="tl-info"><strong>${isAlly ? player.name : f.name}</strong><span class="tl-lvl">Niv. ${lvl}</span></span><span class="tl-vbar"><span class="tl-vbar-hp" style="height:${pct}%"></span><span class="tl-vbar-shield" style="height:${shieldPct}%"></span></span>`;
+        div.title = (isAlly ? player.name : f.name) + ' — Niv. ' + (isAlly ? player.level : f.level);
+        div.innerHTML = `<span class="tl-portrait">${isAlly ? (CLASS_ICON_SVG[getCurrentClass().id] || CLASS_ICON_SVG.iop) : (MOB_TYPES[f.type] ? MOB_TYPES[f.type].icon : '\u2753')}</span><span class="tl-vbar"><span class="tl-vbar-hp" style="height:${pct}%"></span><span class="tl-vbar-shield" style="height:${shieldPct}%"></span></span>`;
         div.onmouseenter = () => showCombatTargetPanelFor(f);
         div.onmouseleave = () => renderCombatTargetPanel();
         box.appendChild(div);
@@ -4726,6 +4737,7 @@ function removeOneFromBag(id) {
         if (combatState.turn !== 'PLAYER') return;
         const cell = combatState.spawnCells.blue.find(c => c.x === tile.x && c.y === tile.y);
         if (!cell || (cell.x === pf.x && cell.y === pf.y)) return;
+        if (enemyOccupied(cell.x, cell.y)) { showToast('Un monstre occupe cette case !'); return; }
         pf.x = cell.x; pf.y = cell.y; pf.renderX = cell.x; pf.renderY = cell.y;
         addCombatLog('📍 Placement sur la case (' + cell.x + ', ' + cell.y + ')', '#38bdf8');
         updateCombatUI();
@@ -5183,10 +5195,12 @@ function removeOneFromBag(id) {
       if (e.pm > 0 && !e.mobMovedThisTurn && !adjacentNow) {
         const grid = combatState.grid;
         const adj = [[pf.x+1,pf.y],[pf.x-1,pf.y],[pf.x,pf.y+1],[pf.x,pf.y-1]];
+        // Correctif retour test 4a : la case du joueur est infranchissable.
+        const blocked = getBlockedGrid(grid); blocked[pf.y][pf.x] = 1;
         let bestPath = null;
         for (const [ax, ay] of adj) {
           if (enemyOccupied(ax, ay)) continue;
-          const p = findCombatAStar(e.x, e.y, ax, ay, getBlockedGrid(grid));
+          const p = findCombatAStar(e.x, e.y, ax, ay, blocked);
           if (p && p.length > 1 && (!bestPath || p.length < bestPath.length)) bestPath = p;
         }
         if (bestPath && bestPath.length > 1) {
