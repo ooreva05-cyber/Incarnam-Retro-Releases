@@ -4556,8 +4556,6 @@ function removeOneFromBag(id) {
       const name = rawName.replace(/\s*Niv\.\s*\d+\s*$/, '');
       const level = isPlayer ? player.level : fighter.level;
       const portrait = isPlayer ? (CLASS_ICON_SVG[getCurrentClass().id] || CLASS_ICON_SVG.iop) : (MOB_TYPES[fighter.type] ? MOB_TYPES[fighter.type].icon : '\u2753');
-      const hpPct = Math.max(0, Math.min(100, Math.round((fighter.hp / fighter.maxHp) * 100)));
-      const shieldPct = fighter.maxHp ? Math.max(0, Math.min(100 - hpPct, Math.round(((fighter.shield || 0) / fighter.maxHp) * 100))) : 0;
       const buffs = fighterBuffs(fighter).map(buff => {
         const label = BUFF_LABELS[buff.key] ? BUFF_LABELS[buff.key](buff.val) : `${buff.key} ${buff.val > 0 ? '+' : ''}${buff.val}`;
         return `${label} (${buff.turns} tour${buff.turns === 1 ? '' : 's'})`;
@@ -4566,8 +4564,8 @@ function removeOneFromBag(id) {
       const states = (buffs.length || dotHots.length) ? buffs.concat(dotHots).join(' \u00b7 ') : 'Aucun bonus ou malus actif';
       const stat = (label, value) => `<span class="ctp-stat">${label} : ${value}</span>`;
       const elementalResistance = elem => fighterElementalResPct(fighter, elem);
-      // Barre de vie : valeur actuelle seule, en blanc, au centre (pas de "hp/max", pas de "PV").
-      return `<div class="ctp-head"><span class="ctp-portrait">${portrait}</span><span class="ctp-id"><strong>${escapeHtml(name)}</strong><em>Niv. ${level}</em></span><span class="ctp-hpbar"><span class="ctp-hp-fill" style="width:${hpPct}%"></span><span class="ctp-shield-fill" style="left:${hpPct}%;width:${shieldPct}%"></span><b class="ctp-hp-val">${fighter.hp}</b></span></div>`
+      // Pas de jauge de vie dans le panneau : celle du bandeau suffit (retour vague 6).
+      return `<div class="ctp-head"><span class="ctp-portrait">${portrait}</span><span class="ctp-id"><strong>${escapeHtml(name)}</strong><em>Niv. ${level}</em></span></div>`
         + '<div class="ctp-stats">'
         + stat('PA', `${fighter.pa} / ${fighter.maxPa}`)
         + stat('PM', `${fighter.pm} / ${fighter.maxPm}`)
@@ -4575,10 +4573,8 @@ function removeOneFromBag(id) {
         + stat('Initiative', fighter.init)
         + (!isPlayer ? stat('Critique', mobCritChance(fighter) + '%') : '')
         + stat('Bouclier', fighter.shield || 0)
-        + stat('Retrait PA', fighter.retrait_pa || 0)
-        + stat('R\u00e9s. PA', fighter.res_pa || 0)
-        + stat('Retrait PM', fighter.retrait_pm || 0)
-        + stat('R\u00e9s. PM', fighter.res_pm || 0)
+        + stat('Tacle', fighter.tacle || 0)
+        + stat('Fuite', fighter.fuite || 0)
         + '</div>'
         + '<div class="ctp-res">'
         + stat('Terre', elementalResistance('Terre') + '%')
@@ -4991,6 +4987,9 @@ function removeOneFromBag(id) {
       // Le numero de tour avance quand la sequence revient au PREMIER combattant
       // de la timeline (turnOrder[0]), pas quand le joueur termine son tour.
       if (combatState.turnOrder[0] !== pf) combatState.rounds += 1;
+      // Fin du tour joueur : remontee de l'affichage PM (sans droit de deplacement,
+      // la reserve reelle etant recalculee au debut du prochain tour).
+      pf.pm = Math.max(0, pf.maxPm + getBuffVal(pf, 'pm'));
       combatState.turn = 'ENEMY'; updateCombatUI(); setTimeout(runEnemyCombatTurn, 400);
     }
 
@@ -5003,6 +5002,10 @@ function removeOneFromBag(id) {
 
     function nextEnemyCombatAction() {
       if (!combatState || combatState.combatEnded) return;
+      // Fin du tour de l'ennemi precedent : remontee de l'affichage PM
+      // (la reserve reelle est recalculee au debut de son prochain tour).
+      const prev = combatState.activeEnemy;
+      if (prev && prev.hp > 0) prev.pm = Math.max(0, prev.maxPm + getBuffVal(prev, 'pm'));
       const e = (combatState.enemyQueue || []).shift();
       combatState.activeEnemy = e || null;
       if (!e || e.hp <= 0) { endEnemyTurnAndReset(); return; }
