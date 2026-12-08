@@ -3022,14 +3022,6 @@ function removeOneFromBag(id) {
       const levelBonus = 1 + getLevelXpBonusPercent(playerLevel) / 100;
       return Math.round(baseXp * gap * dominant * signif * levelBonus);
     }
-    // E1 : bonus d'etoiles du groupe. Les groupes plus gros / rares / sur-niveles
-    // rapportent plus : +8 % d'XP et de kamas par etoile au-dela de la premiere
-    // (1 etoile = x1, 5 etoiles = x1,32). Applique a l'estimation ET au versement
-    // (updateGroupRewards alimente les deux).
-    const GROUP_STAR_BONUS_PCT = 8;
-    function groupStarMultiplier(g) {
-      return 1 + GROUP_STAR_BONUS_PCT * (groupStars(g) - 1) / 100;
-    }
     function updateGroupRewards(g) {
       g.totalLevel = g.members.reduce((s, m) => s + m.level, 0);
       g.xpGain = computeCombatXp(g.members, player.level);
@@ -3038,15 +3030,6 @@ function removeOneFromBag(id) {
       const bounds = estimateGroupKamasBounds(g.members, 1);
       g.kamasMin = bounds.min; g.kamasMax = bounds.max;
       g.kamasGain = rollGroupKamas(g.members, 1);
-      // Bonus d'etoiles (E1) : applique a l'XP, a la fourchette et au tirage.
-      const stars = groupStars(g);
-      g.stars = stars;
-      g.starBonusPct = GROUP_STAR_BONUS_PCT * (stars - 1);
-      const mult = groupStarMultiplier(g);
-      g.xpGain = Math.round(g.xpGain * mult);
-      g.kamasMin = Math.round(g.kamasMin * mult);
-      g.kamasMax = Math.round(g.kamasMax * mult);
-      g.kamasGain = Math.round(g.kamasGain * mult);
     }
     function groupIsAggressive(g) { return g.totalLevel >= player.level && g.members.some(m => { const d = MOB_TYPES[m.type]; return d && d.aggro; }); }
     function groupSpeciesLabel(g) { const c = {}; g.members.forEach(m => { c[m.type] = (c[m.type] || 0) + 1; }); return Object.entries(c).map(([t, n]) => `${n}x ${MOB_TYPES[t].name}`).join(' · '); }
@@ -3214,8 +3197,7 @@ function removeOneFromBag(id) {
       if (title) title.textContent = '🔍 Groupe de monstres (niveau ' + m.totalLevel + ')';
       const bySpecies = {};
       m.members.forEach(mb => { if (!bySpecies[mb.type]) bySpecies[mb.type] = { count: 0, levels: [] }; bySpecies[mb.type].count++; bySpecies[mb.type].levels.push(mb.level); });
-      let html = '<div class="mi-summary"><span>⭐ XP totale estimée : <b>' + m.xpGain + '</b></span><span>💰 Kamas estimés : <b>' + m.kamasMin + ' à ' + m.kamasMax + '</b></span>'
-        + (m.starBonusPct > 0 ? '<span>⭐ Bonus groupe (' + (m.stars || 1) + ' étoiles) : +' + m.starBonusPct + ' %</span>' : '') + '</div>';
+      let html = '<div class="mi-summary"><span>⭐ XP totale estimée : <b>' + m.xpGain + '</b></span><span>💰 Kamas estimés : <b>' + m.kamasMin + ' à ' + m.kamasMax + '</b></span></div>';
       html += '<div class="mi-species-list">';
       Object.entries(bySpecies).forEach(([t, info]) => {
         const drops = (MOB_DROPS[t] || []).map(d => {
