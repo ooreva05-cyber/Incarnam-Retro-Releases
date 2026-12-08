@@ -3288,10 +3288,9 @@ function removeOneFromBag(id) {
     }
     // Etape 4 (C2) : encart du combattant actif, haut-gauche (illustration + nom + niveau).
     function turnCardSubtitle(fighter) {
-      const tour = 'Tour ' + (combatState ? (combatState.rounds || 1) : 1) + ' · ';
-      if (!fighter || fighter === (combatState ? combatState.playerFighter : null)) return tour + 'À toi de jouer !';
-      if (combatState && Array.isArray(combatState.enemies) && combatState.enemies.includes(fighter)) return tour + 'À l’adversaire de jouer !';
-      return tour + 'À l’allié de jouer !';
+      if (!fighter || fighter === (combatState ? combatState.playerFighter : null)) return 'À toi de jouer !';
+      if (combatState && Array.isArray(combatState.enemies) && combatState.enemies.includes(fighter)) return 'À l’adversaire de jouer !';
+      return 'À l’allié de jouer !';
     }
     function showTurnCard(fighter, subtitle) {
       const box = document.getElementById('combat-turn-notice');
@@ -3310,7 +3309,8 @@ function removeOneFromBag(id) {
       } else {
         const def = MOB_TYPES[fighter.type];
         portrait.textContent = def ? def.icon : '\u2753';
-        nameEl.textContent = fighter.name;
+        // Le nom des monstres se termine par " Niv.X " : on retire ce suffixe, le niveau est deja affiche en dessous.
+        nameEl.textContent = fighter.name.replace(/\s*Niv\.\s*\d+\s*$/, '');
         lvlEl.textContent = 'Niv. ' + fighter.level;
         subEl.textContent = subtitle || turnCardSubtitle(fighter);
       }
@@ -4686,9 +4686,27 @@ function removeOneFromBag(id) {
       box.innerHTML = (phaseOk && combatState.challenges ? combatState.challenges : []).map(c =>
         `<span class="challenge-chip ${c.failed ? 'failed' : ''}" title="${c.label}">${c.failed ? '🚫' : c.icon}</span>`).join('');
     }
+    // Curseur de tour persistant : il coulisse d'une entree a l'autre (transition CSS).
+    let tlCursor = null;
     function renderCombatTimeline() {
-      const box = document.getElementById('combat-timeline'); if (!box) return; box.innerHTML = '';
-      if (!combatState || combatState.combatEnded) return;
+      const box = document.getElementById('combat-timeline'); if (!box) return;
+      if (!combatState || combatState.combatEnded) { box.innerHTML = ''; tlCursor = null; return; }
+      let list = document.getElementById('combat-timeline-list');
+      if (!list) {
+        box.innerHTML = '';
+        list = document.createElement('div');
+        list.id = 'combat-timeline-list';
+        box.appendChild(list);
+        tlCursor = document.createElement('div');
+        tlCursor.className = 'tl-cursor';
+        tlCursor.style.display = 'none';
+        box.appendChild(tlCursor);
+      }
+      list.innerHTML = '';
+      const header = document.createElement('div');
+      header.className = 'timeline-header';
+      header.textContent = 'Tour ' + (combatState.rounds || 1);
+      list.appendChild(header);
       const order = (combatState.turnOrder && combatState.turnOrder.length) ? combatState.turnOrder : [combatState.playerFighter];
       order.forEach(f => {
         if (!f || f.hp <= 0) return;
@@ -4699,11 +4717,21 @@ function removeOneFromBag(id) {
         const pct = Math.max(0, Math.min(100, Math.round((f.hp / f.maxHp) * 100)));
         const shieldPct = f.maxHp ? Math.max(0, Math.min(100 - pct, Math.round(((f.shield || 0) / f.maxHp) * 100))) : 0;
         div.title = (isAlly ? player.name : f.name) + ' — Niv. ' + (isAlly ? player.level : f.level);
-        div.innerHTML = `<span class="tl-portrait">${isAlly ? (CLASS_ICON_SVG[getCurrentClass().id] || CLASS_ICON_SVG.iop) : (MOB_TYPES[f.type] ? MOB_TYPES[f.type].icon : '\u2753')}</span><span class="tl-vbar"><span class="tl-vbar-hp" style="height:${pct}%"></span><span class="tl-vbar-shield" style="height:${shieldPct}%"></span></span>`;
+        div.innerHTML = `<span class="tl-portrait">${isAlly ? (CLASS_ICON_SVG[getCurrentClass().id] || CLASS_ICON_SVG.iop) : (MOB_TYPES[f.type] ? MOB_TYPES[f.type].icon : '❓')}</span><span class="tl-vbar"><span class="tl-vbar-hp" style="height:${pct}%"></span><span class="tl-vbar-shield" style="height:${shieldPct}%"></span></span>`;
         div.onmouseenter = () => showCombatTargetPanelFor(f);
         div.onmouseleave = () => renderCombatTargetPanel();
-        box.appendChild(div);
+        list.appendChild(div);
       });
+      const active = list.querySelector('.timeline-entry.active');
+      if (active && tlCursor) {
+        tlCursor.style.display = 'block';
+        tlCursor.style.top = active.offsetTop + 'px';
+        tlCursor.style.left = active.offsetLeft + 'px';
+        tlCursor.style.width = active.offsetWidth + 'px';
+        tlCursor.style.height = active.offsetHeight + 'px';
+      } else if (tlCursor) {
+        tlCursor.style.display = 'none';
+      }
     }
     function buildTurnOrder() {
       const foes = combatState.enemies.filter(e => e.hp > 0).sort((a, b) => b.init - a.init);

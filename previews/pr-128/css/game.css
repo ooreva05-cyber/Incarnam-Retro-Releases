@@ -2896,7 +2896,7 @@
 
     #combat-challenges {
       position: absolute;
-      top: 128px;
+      top: 142px;
       left: 14px;
       display: flex;
       gap: 6px;
@@ -3161,12 +3161,12 @@
 
 
     .challenge-chip {
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 17px;
+      font-size: 20px;
       background: linear-gradient(180deg, #f5ebd6, #dfd0b2);
       border: 2px solid #4ade80;
       border-radius: 9px
@@ -3177,11 +3177,12 @@
       filter: grayscale(1)
     }
 
-/* Compacte : icone + barre de vie seulement ; ancre top fiable avec le zoom. */
+    /* Compacte : icone + barre de vie seulement ; ancre top fiable avec le zoom. */
     #combat-timeline {
       position: absolute;
       top: 64px;
       right: 14px;
+      padding-left: 16px;
       max-height: calc(100% - 380px);
       overflow-y: auto;
       display: flex;
@@ -3192,43 +3193,62 @@
     }
 
 
+    .timeline-header {
+      font-size: .72rem;
+      font-weight: 800;
+      color: #78350f;
+      text-align: center;
+      letter-spacing: .04em
+    }
+
     .timeline-entry {
       position: relative;
       display: flex;
       align-items: stretch;
-      gap: 5px;
-      min-height: 38px;
-      padding: 3px 5px;
-      border-radius: 9px;
+      gap: 6px;
+      min-height: 46px;
+      padding: 4px 6px;
+      border-radius: 10px;
       background: linear-gradient(180deg, #f5ebd6, #dfd0b2);
       border: 2px solid #6e5638
     }
 
-    .timeline-entry.active {
-      border-color: #f97316;
-      box-shadow: 0 0 9px rgba(249, 115, 22, .6)
+    /* Curseur de tour glissant : fleche + encadre orange persistants, transition CSS. */
+    .tl-cursor {
+      position: absolute;
+      pointer-events: none;
+      z-index: 2;
+      transition: top .3s ease, left .3s ease, width .3s ease, height .3s ease
     }
 
-    /* Curseur de tour : fleche orange a gauche de l'icone du combattant actif. */
-    .timeline-entry.active::before {
+    .tl-cursor::before {
       content: '\25B6';
       position: absolute;
       left: -12px;
       top: 50%;
       transform: translateY(-50%);
-      font-size: 9px;
+      font-size: 10px;
       color: #f97316;
       text-shadow: 0 1px 2px rgba(0, 0, 0, .45)
     }
 
+    .tl-cursor::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: 2px solid #f97316;
+      border-radius: 10px;
+      box-shadow: 0 0 9px rgba(249, 115, 22, .6)
+    }
+
     .tl-portrait {
-      flex: 0 0 30px;
-      width: 30px;
-      height: 30px;
+      flex: 0 0 36px;
+      width: 36px;
+      height: 36px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 17px;
+      font-size: 20px;
       background: linear-gradient(180deg, #f7eeda, #e2d3b3);
       border: 1.5px solid #6e5638;
       border-radius: 6px;
@@ -3236,17 +3256,17 @@
     }
 
     .tl-portrait svg {
-      width: 20px;
-      height: 20px
+      width: 26px;
+      height: 26px
     }
 
 
     .tl-vbar {
       position: relative;
-      flex: 0 0 8px;
-      width: 8px;
+      flex: 0 0 10px;
+      width: 10px;
       align-self: stretch;
-      border-radius: 4px;
+      border-radius: 5px;
       background: #d4c29e;
       border: 1px solid #6e5638;
       overflow: hidden
