@@ -4562,7 +4562,10 @@ function removeOneFromBag(id) {
       });
       const dotHots = fighterDotHots(fighter).map(inst => (inst.kind === 'hot' ? 'PDV rendus' : 'Dommages') + ' : ' + inst.min + ' \u00e0 ' + inst.max + ' (' + inst.turns + ' tour' + (inst.turns === 1 ? '' : 's') + ')');
       const states = (buffs.length || dotHots.length) ? buffs.concat(dotHots).join(' \u00b7 ') : 'Aucun bonus ou malus actif';
-      const stat = (label, value) => `<span class="ctp-stat">${label} : ${value}</span>`;
+      // Pictogrammes des caracteristiques (meme banque que le menu des caracteristiques) ;
+      // pas encore d'icone dediee pour la Volonte (chantier icones a venir).
+      const STAT_ICONS = { PA: 'pa', PM: 'pm', Initiative: 'initiative', Critique: 'critique', Bouclier: 'bouclier', Tacle: 'tacle', Fuite: 'fuite', Terre: 'force', Feu: 'intelligence', Eau: 'chance', Air: 'agilite' };
+      const stat = (label, value) => `<span class="ctp-stat">${STAT_ICONS[label] ? getIconSVG(STAT_ICONS[label]) : ''}${label} : ${value}</span>`;
       const elementalResistance = elem => fighterElementalResPct(fighter, elem);
       // Pas de jauge de vie dans le panneau : celle du bandeau suffit (retour vague 6).
       return `<div class="ctp-head"><span class="ctp-portrait">${portrait}</span><span class="ctp-id"><strong>${escapeHtml(name)}</strong><em>Niv. ${level}</em></span></div>`
@@ -5347,9 +5350,8 @@ function removeOneFromBag(id) {
     function drawCombatHoverTooltip(fighter) {
       if (!fighter) return;
       const isPlayer = fighter === combatState.playerFighter;
-      // Nom seul au-dessus de la barre : le suffixe " Niv.X " des monstres est retire.
-      const rawName = isPlayer ? player.name : fighter.name;
-      const title = rawName.replace(/\s*Niv\.\s*\d+\s*$/, '');
+      // Nom seul pour les monstres (suffixe " Niv.X " retire) ; le joueur garde son niveau.
+      const title = isPlayer ? `${player.name} (Niv. ${player.level})` : fighter.name.replace(/\s*Niv\.\s*\d+\s*$/, '');
       if (typeof fighter.hoverDisplayHp !== 'number') fighter.hoverDisplayHp = fighter.hp;
       fighter.hoverDisplayHp += (fighter.hp - fighter.hoverDisplayHp) * 0.16;
       if (Math.abs(fighter.hp - fighter.hoverDisplayHp) < 0.1) fighter.hoverDisplayHp = fighter.hp;
@@ -5404,6 +5406,15 @@ function removeOneFromBag(id) {
       const drawables = [];
       const blueCells = combatState.phase === 'PLACEMENT' ? new Set(combatState.spawnCells.blue.map(c => c.x + ',' + c.y)) : null;
       const redCellsSet = combatState.phase === 'PLACEMENT' ? new Set(combatState.spawnCells.red.map(c => c.x + ',' + c.y)) : null;
+      // Previsu du pathfinding reel : chemin A* vers la case survolee (PM, obstacles et
+      // occupation via getBlockedGrid), affiche en orange, distinct des zones de sorts.
+      let hoverPathSet = null;
+      if (!selectedSpell && combatState.phase === 'FIGHT' && combatHoverPlayer && combatHoverTile && pf.pm > 0) {
+        if (reachableTiles.has(`${combatHoverTile.x},${combatHoverTile.y}`)) {
+          const hp = findCombatAStar(pf.x, pf.y, combatHoverTile.x, combatHoverTile.y, getBlockedGrid(grid), -1, -1);
+          if (hp && hp.length > 1) hoverPathSet = new Set(hp.slice(1).map(c => `${c.x},${c.y}`));
+        }
+      }
       for (let y=0; y<COMBAT_ROWS; y++) for (let x=0; x<COMBAT_COLS; x++) {
         const cell = combatState.map ? combatState.map[y][x] : null;
         const {x:wx,y:wy} = combatTileToWorld(x,y), isObs = grid[y][x] === 1;
@@ -5418,7 +5429,7 @@ function removeOneFromBag(id) {
         } else if (selectedSpell && spellRangeTiles.has(`${x},${y}`)) {
           const isT = (selectedSpell.kind==='damage'&&enemies.some(en=>en.hp>0&&en.x===x&&en.y===y))||((selectedSpell.kind==='heal'||selectedSpell.kind==='shield')&&pf.x===x&&pf.y===y);
           cCtx.fillStyle = isT ? 'rgba(239,68,68,0.5)' : 'rgba(147,197,253,0.35)'; cCtx.fill();
-        } else if (!selectedSpell && combatState.phase === 'FIGHT' && combatHoverPlayer && reachableTiles.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(251,146,60,0.4)'; cCtx.fill(); cCtx.strokeStyle = '#fdba74'; cCtx.lineWidth = 1.5; cCtx.stroke(); }
+        } else if (hoverPathSet && hoverPathSet.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(251,146,60,0.45)'; cCtx.fill(); cCtx.strokeStyle = '#fb923c'; cCtx.lineWidth = 2; cCtx.stroke(); } else if (!selectedSpell && combatState.phase === 'FIGHT' && combatHoverPlayer && reachableTiles.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(34,197,94,0.25)'; cCtx.fill(); }
         if (combatState.phase === 'FIGHT' && pf.x===x&&pf.y===y&&!selectedSpell) { cCtx.strokeStyle='#3b82f6'; cCtx.lineWidth=2; cCtx.stroke(); }
         if (combatState.phase === 'FIGHT' && !selectedSpell && enemies.some(en=>en.hp>0&&en.x===x&&en.y===y)) { cCtx.strokeStyle='#ef4444'; cCtx.lineWidth=2; cCtx.stroke(); }
       }

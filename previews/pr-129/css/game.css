@@ -1064,7 +1064,9 @@
       bottom: 180px;
       z-index: 60;
       display: none;
-      max-width: 520px;
+      width: 320px;
+      height: 260px;
+      overflow: hidden;
       padding: 10px 12px;
       border: 3px solid #6e5638;
       border-radius: 12px;
@@ -1132,9 +1134,13 @@
     .ctp-stats,
     .ctp-res {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-      gap: 3px 12px
+      grid-template-columns: repeat(2, 1fr);
+      gap: 3px 10px
     }
+
+    /* Pictogrammes compactes dans le panneau (meme banque que le menu). */
+    #combat-target-panel .dofus-icon { width: 16px; height: 16px }
+    #combat-target-panel .dofus-icon .di-gem { width: 12px; height: 12px }
 
     .ctp-stat {
       overflow: hidden;
