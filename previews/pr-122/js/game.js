@@ -670,19 +670,80 @@
       showToast('+' + price + ' kamas (' + it.name + ')');
       updateHudAll(); renderMarchandPanel(); renderInventairePanel(); refreshOpenPanels(); saveGameState();
     }
-    function renderMarchandPanel() {
-      const box = document.getElementById('marchand-list'); if (!box) return;
-      document.getElementById('marchand-kamas').textContent = player.kamas;
-      const sellable = player.inventory.filter(i => sellPriceItem(i) > 0);
-      box.innerHTML = '';
-      if (!sellable.length) { box.innerHTML = '<div class="inv-detail-empty">Vous n\'avez rien à vendre au marchand.</div>'; return; }
-      sellable.forEach(item => {
-        const row = document.createElement('div'); row.className = 'marchand-row';
-        const price = sellPriceItem(item);
-        row.innerHTML = `<span class="inv-slot-icon">${item.icon}</span><span style="flex:1;font-weight:800;color:#2c2216;">${escapeHtml(item.name)}${item.qty > 1 ? ' ×' + item.qty : ''}</span><span style="font-weight:900;color:#78350f;">${price} K</span><button class="add-stat-btn" onclick="sellItem('${item.id}')">Vendre 1</button>`;
-        box.appendChild(row);
-      });
+    // C1 : ingredients de cuisine vendus par le tavernier (necessaires pour cuire).
+
+    const MARCHAND_STOCK = [
+
+      { id: 'sel', name: 'Sel', icon: '\ud83e\uddc2', price: 2, desc: 'Ingr\u00e9dient de cuisson, vendu par le tavernier.' },
+
+      { id: 'poivre', name: 'Poivre', icon: '\ud83c\udf36\ufe0f', price: 2, desc: 'Ingr\u00e9dient de cuisson, vendu par le tavernier.' },
+
+      { id: 'fines_herbes', name: 'Fines herbes', icon: '\ud83c\udf3f', price: 3, desc: 'Ingr\u00e9dient de cuisson, vendu par le tavernier.' }
+
+    ];
+
+    function buyMarchandItem(id) {
+
+      const st = MARCHAND_STOCK.find(s => s.id === id); if (!st) return;
+
+      if (player.kamas < st.price) { showToast('Pas assez de kamas !'); return; }
+
+      if (!addItemToBag({ id: st.id, name: st.name, icon: st.icon, cat: 'resource', qty: 1, desc: st.desc })) return;
+
+      player.kamas -= st.price;
+
+      showToast(st.icon + ' ' + st.name + ' achet\u00e9 (-' + st.price + ' kamas).');
+
+      updateHudAll(); renderMarchandPanel(); renderInventairePanel(); refreshOpenPanels(); saveGameState();
+
     }
+
+    function marchandSectionTitle(txt) { const el = document.createElement('div'); el.className = 'marchand-section-title'; el.textContent = txt; return el; }
+
+    function renderMarchandPanel() {
+
+      const box = document.getElementById('marchand-list'); if (!box) return;
+
+      document.getElementById('marchand-kamas').textContent = player.kamas;
+
+      box.innerHTML = '';
+
+      // C1 : ingredients de cuisine vendus par le tavernier.
+
+      box.appendChild(marchandSectionTitle('Ingr\u00e9dients de cuisine'));
+
+      MARCHAND_STOCK.forEach(st => {
+
+        const row = document.createElement('div'); row.className = 'marchand-row';
+
+        row.innerHTML = '<span class="inv-slot-icon">' + st.icon + '</span><span style="flex:1;font-weight:800;color:#2c2216;">' + escapeHtml(st.name) + '</span><span style="font-weight:900;color:#78350f;">' + st.price + ' K</span><button class="add-stat-btn" onclick="buyMarchandItem(\'' + st.id + '\')">Acheter 1</button>';
+
+        box.appendChild(row);
+
+      });
+
+      const sellable = player.inventory.filter(i => sellPriceItem(i) > 0);
+
+      if (sellable.length) {
+
+        box.appendChild(marchandSectionTitle('Vendre au marchand'));
+
+        sellable.forEach(item => {
+
+          const row = document.createElement('div'); row.className = 'marchand-row';
+
+          const price = sellPriceItem(item);
+
+          row.innerHTML = '<span class="inv-slot-icon">' + item.icon + '</span><span style="flex:1;font-weight:800;color:#2c2216;">' + escapeHtml(item.name) + (item.qty > 1 ? ' \u00d7' + item.qty : '') + '</span><span style="font-weight:900;color:#78350f;">' + price + ' K</span><button class="add-stat-btn" onclick="sellItem(\'' + item.id + '\')">Vendre 1</button>';
+
+          box.appendChild(row);
+
+        });
+
+      }
+
+    }
+
     function addItemToBag(item) {
       if (!item) return false;
       const addQty = item.qty || 1;
@@ -1826,6 +1887,14 @@
     // Le Cimetiere 24 PV (zone inconnue : valeur par defaut Prairie).
     const COOK_HP_BY_ZONE = { prairie: 8, champs: 12, foret: 16, lac: 20, cimetiere: 24 };
     const COOK_DEFAULT_HP = 8;
+// C1 (controle) : chaque cuisson consomme 1 Sel + 1 Poivre + 1 Fines herbes,
+
+// achetes au tavernier (MARCHAND_STOCK). Un echec (four absent, ingredient
+
+// manquant, sac plein) ne consomme rien.
+
+const COOK_INGREDIENTS = [{ id: 'sel', name: 'Sel' }, { id: 'poivre', name: 'Poivre' }, { id: 'fines_herbes', name: 'Fines herbes' }];
+
     function currentCookZoneKey() {
       if (COOK_HP_BY_ZONE[lastBiomeId]) return lastBiomeId;
       const t = worldToTile(owPlayer.wx, owPlayer.wy, OW_COLS, OW_ROWS);
@@ -1833,22 +1902,89 @@
       return tile && COOK_HP_BY_ZONE[tile.biome] ? tile.biome : null;
     }
     function cookDishName(raw) { return raw.name + (raw.id === 'carre_porc' ? ' cuisin\u00e9' : ' cuisin\u00e9e'); }
+// C1 (controle) : la cuisson se fait uniquement aupres du four de la taverne
+
+// (la cheminee de l'auberge), jamais depuis la carte ou un donjon.
+
+function nearTavernOven() {
+
+  if (currentScene !== 'INTERIOR' || !instanceState || !instanceState.activeInstance) return false;
+
+  const def = instanceState.activeInstance, ip = instanceState.player;
+
+  for (let y = 0; y < def.rows; y++) for (let x = 0; x < def.cols; x++) {
+
+    const cell = instanceState.grid[y] && instanceState.grid[y][x];
+
+    if (cell && (cell.prop === 'fireplace' || cell.prop === 'four')) {
+
+      const p = intTileToWorld(x, y);
+
+      if (Math.hypot(ip.wx - p.x, ip.wy - p.y) <= 60) return true;
+
+    }
+
+  }
+
+  return false;
+
+}
+
+function bagCount(id) { const it = player.inventory.find(i => i.id === id); return it ? (it.qty || 1) : 0; }
+
+function removeOneFromBag(id) {
+
+  const idx = player.inventory.findIndex(i => i.id === id); if (idx < 0) return;
+
+  const it = player.inventory[idx]; it.qty = (it.qty || 1) - 1;
+
+  if (it.qty <= 0) player.inventory.splice(idx, 1);
+
+}
+
     function cookMeatItemById(id) { const idx = player.inventory.findIndex(i => i.id === id); if (idx >= 0) cookMeatItem(idx); }
     function cookMeatItem(bagIdx) {
+
       const item = player.inventory[bagIdx];
+
       if (!item || !item.meat) { showToast('Cet objet ne se cuisine pas.'); return; }
+
       if (currentScene === 'COMBAT') { showToast('Impossible de cuisiner en combat !'); return; }
+
+      // C1 (controle) : la cuisson exige d'etre aupres du four de la taverne
+
+      // et de consommer les ingredients du marchand. Un echec ne consomme rien.
+
+      if (!nearTavernOven()) { showToast('\ud83d\udd25 Il faut \u00eatre aupr\u00e8s du four de la taverne pour cuisiner.'); return; }
+
+      const missing = COOK_INGREDIENTS.filter(ing => bagCount(ing.id) < 1);
+
+      if (missing.length) { showToast('Il manque pour cuisiner : ' + missing.map(m => m.name).join(', ') + ' (vendus par le tavernier).'); return; }
+
       const zone = currentCookZoneKey();
+
       const hp = COOK_HP_BY_ZONE[zone] || COOK_DEFAULT_HP;
-      const dish = { id: 'cuit_' + item.id, name: cookDishName(item), icon: '\ud83c\udf72', cat: 'consumable', hpRestore: hp, qty: 1, desc: 'Plat chaud : restaure ' + hp + ' PV (hors combat).' };
+
+      const dish = { id: 'cuit_' + item.id, name: cookDishName(item), icon: '\ud83c\udf72', cat: 'consumable', hpRestore: hp, qty: 1, desc: 'Plat chaud cuisin\u00e9 au four de la taverne : restaure ' + hp + ' PV (hors combat).' };
+
       const existing = player.inventory.find(i => i.id === dish.id);
+
       if (!existing && player.inventory.length >= INVENTORY_SLOT_COUNT) { showToast('Sac plein !'); return; }
+
       item.qty = (item.qty || 1) - 1; if (item.qty <= 0) player.inventory.splice(bagIdx, 1);
+
+      COOK_INGREDIENTS.forEach(ing => removeOneFromBag(ing.id));
+
       if (existing) existing.qty = (existing.qty || 1) + 1; else player.inventory.push(dish);
+
       addChatMessage('\ud83c\udf72 ' + dish.name + ' : +' + hp + ' PV.', '#a16207');
+
       showToast('Plat pr\u00eat : +' + hp + ' PV (' + dish.name + ')');
+
       updateHudAll(); renderInventairePanel(); refreshOpenPanels(); saveGameState();
+
     }
+
 
     function fighterBuffs(f) { return f.buffs || (f.buffs = []); }
     function getBuffVal(f, key) { return fighterBuffs(f).filter(b => b.key === key).reduce((s, b) => s + b.val, 0); }
@@ -2886,14 +3022,6 @@
       const levelBonus = 1 + getLevelXpBonusPercent(playerLevel) / 100;
       return Math.round(baseXp * gap * dominant * signif * levelBonus);
     }
-    // E1 : bonus d'etoiles du groupe. Les groupes plus gros / rares / sur-niveles
-    // rapportent plus : +8 % d'XP et de kamas par etoile au-dela de la premiere
-    // (1 etoile = x1, 5 etoiles = x1,32). Applique a l'estimation ET au versement
-    // (updateGroupRewards alimente les deux).
-    const GROUP_STAR_BONUS_PCT = 8;
-    function groupStarMultiplier(g) {
-      return 1 + GROUP_STAR_BONUS_PCT * (groupStars(g) - 1) / 100;
-    }
     function updateGroupRewards(g) {
       g.totalLevel = g.members.reduce((s, m) => s + m.level, 0);
       g.xpGain = computeCombatXp(g.members, player.level);
@@ -2902,15 +3030,6 @@
       const bounds = estimateGroupKamasBounds(g.members, 1);
       g.kamasMin = bounds.min; g.kamasMax = bounds.max;
       g.kamasGain = rollGroupKamas(g.members, 1);
-      // Bonus d'etoiles (E1) : applique a l'XP, a la fourchette et au tirage.
-      const stars = groupStars(g);
-      g.stars = stars;
-      g.starBonusPct = GROUP_STAR_BONUS_PCT * (stars - 1);
-      const mult = groupStarMultiplier(g);
-      g.xpGain = Math.round(g.xpGain * mult);
-      g.kamasMin = Math.round(g.kamasMin * mult);
-      g.kamasMax = Math.round(g.kamasMax * mult);
-      g.kamasGain = Math.round(g.kamasGain * mult);
     }
     function groupIsAggressive(g) { return g.totalLevel >= player.level && g.members.some(m => { const d = MOB_TYPES[m.type]; return d && d.aggro; }); }
     function groupSpeciesLabel(g) { const c = {}; g.members.forEach(m => { c[m.type] = (c[m.type] || 0) + 1; }); return Object.entries(c).map(([t, n]) => `${n}x ${MOB_TYPES[t].name}`).join(' · '); }
@@ -3078,8 +3197,7 @@
       if (title) title.textContent = '🔍 Groupe de monstres (niveau ' + m.totalLevel + ')';
       const bySpecies = {};
       m.members.forEach(mb => { if (!bySpecies[mb.type]) bySpecies[mb.type] = { count: 0, levels: [] }; bySpecies[mb.type].count++; bySpecies[mb.type].levels.push(mb.level); });
-      let html = '<div class="mi-summary"><span>⭐ XP totale estimée : <b>' + m.xpGain + '</b></span><span>💰 Kamas estimés : <b>' + m.kamasMin + ' à ' + m.kamasMax + '</b></span>'
-        + (m.starBonusPct > 0 ? '<span>⭐ Bonus groupe (' + (m.stars || 1) + ' étoiles) : +' + m.starBonusPct + ' %</span>' : '') + '</div>';
+      let html = '<div class="mi-summary"><span>⭐ XP totale estimée : <b>' + m.xpGain + '</b></span><span>💰 Kamas estimés : <b>' + m.kamasMin + ' à ' + m.kamasMax + '</b></span></div>';
       html += '<div class="mi-species-list">';
       Object.entries(bySpecies).forEach(([t, info]) => {
         const drops = (MOB_DROPS[t] || []).map(d => {

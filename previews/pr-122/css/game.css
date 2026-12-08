@@ -4102,6 +4102,28 @@
       flex: 0 0 auto
     }
 
+
+    .marchand-section-title {
+
+      font-weight: 900;
+
+      font-size: .72rem;
+
+      text-transform: uppercase;
+
+      letter-spacing: .04em;
+
+      color: #78350f;
+
+      border-bottom: 1.5px solid #cbb896;
+
+      padding-bottom: 3px;
+
+      margin-top: 4px
+
+    }
+
+
     .quest-split {
       display: flex;
       gap: 8px;
