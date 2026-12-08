@@ -4722,15 +4722,15 @@ function removeOneFromBag(id) {
         div.onmouseleave = () => renderCombatTargetPanel();
         list.appendChild(div);
       });
+      // Pas d'entree active (transition entre deux tours) : le curseur reste sur
+      // sa derniere position pour coulisser sans jamais disparaitre.
       const active = list.querySelector('.timeline-entry.active');
       if (active && tlCursor) {
-        tlCursor.style.display = 'block';
         tlCursor.style.top = active.offsetTop + 'px';
         tlCursor.style.left = active.offsetLeft + 'px';
         tlCursor.style.width = active.offsetWidth + 'px';
         tlCursor.style.height = active.offsetHeight + 'px';
-      } else if (tlCursor) {
-        tlCursor.style.display = 'none';
+        tlCursor.style.display = 'block';
       }
     }
     function buildTurnOrder() {
