@@ -40,6 +40,7 @@
     const INVENTORY_SLOT_COUNT = 64;
     const ELEMENT_ICONS = { Terre: '🪨', Feu: '🔥', Eau: '💧', Air: '🌀' };
     const DOFUS_ICON_DEFS = {
+      volonte:      { bg: '#0ea5e9', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="#fff"/></svg>' },
       vitalite:     { bg: '#dc2626', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C7 16.5 3.5 13.4 3.5 9.7 3.5 7 5.6 5 8.1 5c1.6 0 3 .8 3.9 2.1C12.9 5.8 14.3 5 15.9 5c2.5 0 4.6 2 4.6 4.7 0 3.7-3.5 6.8-8.5 10.8z" fill="#fff"/></svg>' },
       force:        { bg: '#8a5a2b', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 17.5l-2-6 3.5-5.5 6-1.5 5 3.5 1 5.5-4 4.5-6.5 1z" fill="#fff"/><path d="M9 9.5l4-1.5 3.5 2.5.5 3.5-3.5 2-4-1z" fill="#8a5a2b" opacity=".55"/></svg>' },
       intelligence: { bg: '#ea580c', svg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 3.2-3.4 5.2-3.4 8.8 0 2 1.5 3.4 3.4 3.4s3.4-1.5 3.4-3.4c0-1-.4-1.9-1-2.8 2.7 1.2 4.1 3.2 4.1 5.4 0 3.4-2.9 6.3-6.5 6.3s-6.5-2.9-6.5-6.3C5.5 8.4 11 6.6 12 2.5z" fill="#fff"/></svg>' },
@@ -3642,7 +3643,7 @@ function removeOneFromBag(id) {
       return null;
     }
 
-    function resizeOverworldCanvas() { owCanvas.width = owCanvas.clientWidth || 1280; owCanvas.height = owCanvas.clientHeight || 720; }
+    function resizeOverworldCanvas() { const dpr = window.devicePixelRatio || 1; owCanvas._dpr = dpr; const cw = owCanvas.clientWidth || 1280, ch = owCanvas.clientHeight || 720; owCanvas.width = Math.round(cw * dpr); owCanvas.height = Math.round(ch * dpr); }
     function fitStage() {
       const stage = document.getElementById('game-stage');
       let s = window.innerHeight / 720, sw = window.innerWidth / s, sh = 720;
@@ -3799,7 +3800,7 @@ function removeOneFromBag(id) {
     const dayClouds = Array.from({ length: 14 }, (_, i) => ({ x: tileHash(i,10), y: tileHash(i,11), size: 0.75 + tileHash(i,12)*0.75, speed: 0.00008 + tileHash(i,14)*0.00012 }));
 
     function drawDaySkyWithClouds() {
-      const w = owCanvas.width, h = owCanvas.height, grad = owCtx.createLinearGradient(0,0,0,h);
+      const w = owCanvas.clientWidth || 1280, h = owCanvas.clientHeight || 720, grad = owCtx.createLinearGradient(0,0,0,h);
       grad.addColorStop(0,'#38bdf8'); grad.addColorStop(0.55,'#7dd3fc'); grad.addColorStop(1,'#bae6fd');
       owCtx.fillStyle = grad; owCtx.fillRect(0,0,w,h);
       for (const cl of dayClouds) { cl.x=(cl.x+cl.speed)%1.25; const cx=(cl.x-0.12)*w,cy=cl.y*h,s=cl.size; owCtx.fillStyle='rgba(255,255,255,0.52)'; owCtx.beginPath(); owCtx.ellipse(cx,cy,85*s,26*s,0,0,Math.PI*2); owCtx.ellipse(cx-38*s,cy-2*s,55*s,24*s,0,0,Math.PI*2); owCtx.ellipse(cx+42*s,cy-2*s,58*s,24*s,0,0,Math.PI*2); owCtx.fill(); }
@@ -4061,12 +4062,17 @@ function removeOneFromBag(id) {
     function drawSeamlessDiamond(ctxT, cx, cy, fill) { ctxT.beginPath(); ctxT.moveTo(cx,cy-OW_TILE_H/2); ctxT.lineTo(cx+OW_TILE_W/2,cy); ctxT.lineTo(cx,cy+OW_TILE_H/2); ctxT.lineTo(cx-OW_TILE_W/2,cy); ctxT.closePath(); ctxT.fillStyle=fill; ctxT.fill(); ctxT.strokeStyle=fill; ctxT.lineWidth=1.1; ctxT.stroke(); }
 
     function drawOverworldScene() {
-      updateOverworldPlayer(); updateOverworldMobs(); if (currentScene !== 'OVERWORLD') return; drawDaySkyWithClouds();
-      const corners = [{sx:0,sy:0},{sx:owCanvas.width,sy:0},{sx:0,sy:owCanvas.height},{sx:owCanvas.width,sy:owCanvas.height}];
+      updateOverworldPlayer(); updateOverworldMobs(); if (currentScene !== 'OVERWORLD') return;
+      // Rendu HiDPI : dessin en coordonnees CSS, agrandi par le devicePixelRatio (pop-ups nets).
+      const dpr = owCanvas._dpr || 1;
+      owCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawDaySkyWithClouds();
+      const cw = owCanvas.clientWidth || 1280, ch = owCanvas.clientHeight || 720;
+      const corners = [{sx:0,sy:0},{sx:cw,sy:0},{sx:0,sy:ch},{sx:cw,sy:ch}];
       let minGx=OW_COLS, maxGx=0, minGy=OW_ROWS, maxGy=0;
-      for (const c of corners) { const wx=(c.sx-owCanvas.width/2)/owCamera.zoom+owCamera.x, wy=(c.sy-owCanvas.height/2)/owCamera.zoom+owCamera.y, gx=(wx/(OW_TILE_W/2)+wy/(OW_TILE_H/2))/2, gy=(wy/(OW_TILE_H/2)-wx/(OW_TILE_W/2))/2; minGx=Math.min(minGx,gx);maxGx=Math.max(maxGx,gx);minGy=Math.min(minGy,gy);maxGy=Math.max(maxGy,gy); }
+      for (const c of corners) { const wx=(c.sx-cw/2)/owCamera.zoom+owCamera.x, wy=(c.sy-ch/2)/owCamera.zoom+owCamera.y, gx=(wx/(OW_TILE_W/2)+wy/(OW_TILE_H/2))/2, gy=(wy/(OW_TILE_H/2)-wx/(OW_TILE_W/2))/2; minGx=Math.min(minGx,gx);maxGx=Math.max(maxGx,gx);minGy=Math.min(minGy,gy);maxGy=Math.max(maxGy,gy); }
       const startX=Math.max(0,Math.floor(minGx)-5), endX=Math.min(OW_COLS-1,Math.ceil(maxGx)+6), startY=Math.max(0,Math.floor(minGy)-5), endY=Math.min(OW_ROWS-1,Math.ceil(maxGy)+6);
-      owCtx.save(); owCtx.translate(owCanvas.width/2,owCanvas.height/2); owCtx.scale(owCamera.zoom,owCamera.zoom); owCtx.translate(-owCamera.x,-owCamera.y);
+      owCtx.save(); owCtx.translate(cw/2,ch/2); owCtx.scale(owCamera.zoom,owCamera.zoom); owCtx.translate(-owCamera.x,-owCamera.y);
       const drawables=[], pf=worldToFloatTile(owPlayer.wx,owPlayer.wy);
       if (endX>=AUBERGE_BOUNDS.minX-2&&startX<=AUBERGE_BOUNDS.maxX+2&&endY>=AUBERGE_BOUNDS.minY-2&&startY<=AUBERGE_BOUNDS.maxY+2) {
         const doorPos=owTileToWorld(AUBERGE_BOUNDS.maxX,68), inFront=(pf.x>AUBERGE_BOUNDS.maxX&&pf.y>=AUBERGE_BOUNDS.minY-0.5)||(pf.y>AUBERGE_BOUNDS.maxY&&pf.x>=AUBERGE_BOUNDS.minX-0.5);
@@ -4258,7 +4264,7 @@ function removeOneFromBag(id) {
       const ro = document.getElementById('combat-recap-overlay'); if (ro) ro.classList.remove('open');
       setScreenVisibility(returnSceneFromCombat); resizeOverworldCanvas(); resizeInteriorCanvas(); updateHudAll();
     }
-    function resizeCombatCanvas() { if (currentScene !== 'COMBAT') return; combatCanvas.width = combatCanvas.clientWidth; combatCanvas.height = combatCanvas.clientHeight; }
+    function resizeCombatCanvas() { if (currentScene !== 'COMBAT') return; const dpr = window.devicePixelRatio || 1; combatCanvas._dpr = dpr; combatCanvas.width = Math.round(combatCanvas.clientWidth * dpr); combatCanvas.height = Math.round(combatCanvas.clientHeight * dpr); }
     function resetCombatCamera() { if (combatState && combatState.centre) { const p = combatTileToWorld(combatState.centre.x, combatState.centre.y); combatCam.x = p.x; combatCam.y = p.y; } else { combatCam.x = 0; combatCam.y = 0; } combatCam.zoom = EXPLORATION_ZOOM; }
     function addCombatLog(msg, color = '#cbd5e1') {
       chatHistory.combat.push({ text: String(msg), color });
@@ -4544,6 +4550,8 @@ function removeOneFromBag(id) {
       const wrap = document.getElementById('hud-hotbar-wrap');
       const panel = document.getElementById('combat-target-panel');
       if (!wrap || !panel) return;
+      // Le panneau n'apparait qu'une fois le combat lance (jamais pendant le placement).
+      if (!combatState || combatState.phase !== 'FIGHT' || combatState.combatEnded) fighter = null;
       wrap.classList.toggle('target-info', !!fighter);
       panel.innerHTML = fighter ? combatTargetPanelHtml(fighter) : '';
     }
@@ -4556,15 +4564,17 @@ function removeOneFromBag(id) {
       const name = rawName.replace(/\s*Niv\.\s*\d+\s*$/, '');
       const level = isPlayer ? player.level : fighter.level;
       const portrait = isPlayer ? (CLASS_ICON_SVG[getCurrentClass().id] || CLASS_ICON_SVG.iop) : (MOB_TYPES[fighter.type] ? MOB_TYPES[fighter.type].icon : '\u2753');
+      // Icones des bonus/malus et effets sur la duree (meme banque que les caracteristiques).
+      const BUFF_ICONS = { dommages: 'dommages', finalDamage: 'dommages', puissance: 'puissance', vitalite: 'vitalite', po: 'portee', crit: 'critique', pa: 'pa', pm: 'pm', renvoi: 'bouclier', enracine: 'bouclier', poison_pa: 'soins' };
       const buffs = fighterBuffs(fighter).map(buff => {
         const label = BUFF_LABELS[buff.key] ? BUFF_LABELS[buff.key](buff.val) : `${buff.key} ${buff.val > 0 ? '+' : ''}${buff.val}`;
-        return `${label} (${buff.turns} tour${buff.turns === 1 ? '' : 's'})`;
+        return `${getIconSVG(BUFF_ICONS[buff.key] || 'bouclier')}${label} (${buff.turns} tour${buff.turns === 1 ? '' : 's'})`;
       });
-      const dotHots = fighterDotHots(fighter).map(inst => (inst.kind === 'hot' ? 'PDV rendus' : 'Dommages') + ' : ' + inst.min + ' \u00e0 ' + inst.max + ' (' + inst.turns + ' tour' + (inst.turns === 1 ? '' : 's') + ')');
+      const dotHots = fighterDotHots(fighter).map(inst => getIconSVG(inst.kind === 'hot' ? 'soins' : 'dommages') + (inst.kind === 'hot' ? 'PDV rendus' : 'Dommages') + ' : ' + inst.min + ' \u00e0 ' + inst.max + ' (' + inst.turns + ' tour' + (inst.turns === 1 ? '' : 's') + ')');
       const states = (buffs.length || dotHots.length) ? buffs.concat(dotHots).join(' \u00b7 ') : 'Aucun bonus ou malus actif';
       // Pictogrammes des caracteristiques (meme banque que le menu des caracteristiques) ;
       // pas encore d'icone dediee pour la Volonte (chantier icones a venir).
-      const STAT_ICONS = { PA: 'pa', PM: 'pm', Initiative: 'initiative', Critique: 'critique', Bouclier: 'bouclier', Tacle: 'tacle', Fuite: 'fuite', Terre: 'force', Feu: 'intelligence', Eau: 'chance', Air: 'agilite' };
+      const STAT_ICONS = { PA: 'pa', PM: 'pm', Initiative: 'initiative', Critique: 'critique', Bouclier: 'bouclier', Tacle: 'tacle', Fuite: 'fuite', Volont\u00e9: 'volonte', Terre: 'force', Feu: 'intelligence', Eau: 'chance', Air: 'agilite' };
       const stat = (label, value) => `<span class="ctp-stat">${STAT_ICONS[label] ? getIconSVG(STAT_ICONS[label]) : ''}${label} : ${value}</span>`;
       const elementalResistance = elem => fighterElementalResPct(fighter, elem);
       // Pas de jauge de vie dans le panneau : celle du bandeau suffit (retour vague 6).
@@ -5356,15 +5366,15 @@ function removeOneFromBag(id) {
       fighter.hoverDisplayHp += (fighter.hp - fighter.hoverDisplayHp) * 0.16;
       if (Math.abs(fighter.hp - fighter.hoverDisplayHp) < 0.1) fighter.hoverDisplayHp = fighter.hp;
       const pos = combatTileToWorld(fighter.renderX, fighter.renderY);
-      const screenX = combatCanvas.width / 2 + (pos.x - combatCam.x) * combatCam.zoom;
-      const screenY = combatCanvas.height / 2 + (pos.y - combatCam.y) * combatCam.zoom;
+      const screenX = combatCanvas.clientWidth / 2 + (pos.x - combatCam.x) * combatCam.zoom;
+      const screenY = combatCanvas.clientHeight / 2 + (pos.y - combatCam.y) * combatCam.zoom;
       cCtx.save();
       cCtx.font = 'bold 12px Segoe UI';
       const width = Math.min(290, Math.max(178, cCtx.measureText(title).width + 24)), height = 62;
       // Positions arrondies : evite le flou de l'encart sur les coordonnees fractionnaires.
-      const left = Math.round(Math.max(6, Math.min(combatCanvas.width - width - 6, screenX - width / 2)));
+      const left = Math.round(Math.max(6, Math.min(combatCanvas.clientWidth - width - 6, screenX - width / 2)));
       const above = screenY - height - 19;
-      const top = Math.round(above >= 6 ? above : Math.min(combatCanvas.height - height - 6, screenY + 18));
+      const top = Math.round(above >= 6 ? above : Math.min(combatCanvas.clientHeight - height - 6, screenY + 18));
       cCtx.fillStyle = 'rgba(0,0,0,.78)';
       cCtx.beginPath(); cCtx.roundRect(left, top, width, height, 7); cCtx.fill();
       cCtx.font = 'bold 12px Segoe UI'; cCtx.textAlign = 'center'; cCtx.fillStyle = '#fff';
@@ -5386,6 +5396,9 @@ function removeOneFromBag(id) {
     function drawCombatScene() {
       if (!combatState) return;
       const { grid, playerFighter: pf, enemies, reachableTiles, spellRangeTiles, selectedSpell, activeMove } = combatState;
+      // Rendu HiDPI : dessin en coordonnees CSS, agrandi par le devicePixelRatio (pop-ups nets).
+      const dpr = combatCanvas._dpr || 1;
+      cCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const hoveredFighter = getCombatHoveredFighter();
       combatHoverPlayer = hoveredFighter === pf;
       if (pf.hitFlash > 0) pf.hitFlash = Math.max(0, pf.hitFlash - 0.08); for (const enx of enemies) if (enx.hitFlash > 0) enx.hitFlash = Math.max(0, enx.hitFlash - 0.08);
@@ -5399,17 +5412,17 @@ function removeOneFromBag(id) {
           else { activeMove.fighter.pm = Math.max(0, activeMove.fighter.pm - 1); updateCombatUI(); }
         } else { activeMove.fighter.renderX = from.x + (to.x - from.x)*activeMove.progress; activeMove.fighter.renderY = from.y + (to.y - from.y)*activeMove.progress; }
       }
-      const grad = cCtx.createRadialGradient(combatCanvas.width/2,combatCanvas.height/2,100,combatCanvas.width/2,combatCanvas.height/2,combatCanvas.width*0.7);
+      const grad = cCtx.createRadialGradient(combatCanvas.clientWidth/2,combatCanvas.clientHeight/2,100,combatCanvas.clientWidth/2,combatCanvas.clientHeight/2,combatCanvas.clientWidth*0.7);
       grad.addColorStop(0,'#222834'); grad.addColorStop(1,'#0f1218');
-      cCtx.fillStyle = grad; cCtx.fillRect(0,0,combatCanvas.width,combatCanvas.height);
-      cCtx.save(); cCtx.translate(combatCanvas.width/2,combatCanvas.height/2); cCtx.scale(combatCam.zoom,combatCam.zoom); cCtx.translate(-combatCam.x,-combatCam.y);
+      cCtx.fillStyle = grad; cCtx.fillRect(0,0,combatCanvas.clientWidth,combatCanvas.clientHeight);
+      cCtx.save(); cCtx.translate(combatCanvas.clientWidth/2,combatCanvas.clientHeight/2); cCtx.scale(combatCam.zoom,combatCam.zoom); cCtx.translate(-combatCam.x,-combatCam.y);
       const drawables = [];
       const blueCells = combatState.phase === 'PLACEMENT' ? new Set(combatState.spawnCells.blue.map(c => c.x + ',' + c.y)) : null;
       const redCellsSet = combatState.phase === 'PLACEMENT' ? new Set(combatState.spawnCells.red.map(c => c.x + ',' + c.y)) : null;
       // Previsu du pathfinding reel : chemin A* vers la case survolee (PM, obstacles et
       // occupation via getBlockedGrid), affiche en orange, distinct des zones de sorts.
       let hoverPathSet = null;
-      if (!selectedSpell && combatState.phase === 'FIGHT' && combatHoverPlayer && combatHoverTile && pf.pm > 0) {
+      if (!selectedSpell && combatState.phase === 'FIGHT' && combatHoverTile && pf.pm > 0) {
         if (reachableTiles.has(`${combatHoverTile.x},${combatHoverTile.y}`)) {
           const hp = findCombatAStar(pf.x, pf.y, combatHoverTile.x, combatHoverTile.y, getBlockedGrid(grid), -1, -1);
           if (hp && hp.length > 1) hoverPathSet = new Set(hp.slice(1).map(c => `${c.x},${c.y}`));
