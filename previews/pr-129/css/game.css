@@ -1164,6 +1164,32 @@
       text-overflow: ellipsis
     }
 
+    /* Icones individuelles des effets : bleu = bonus, rouge = malus, infobulle au survol. */
+    .ctp-fx-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      min-height: 20px
+    }
+
+    .ctp-fx {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      border: 1.5px solid;
+      cursor: help
+    }
+
+    .ctp-fx.pos { background: rgba(59, 130, 246, .16); border-color: #3b82f6 }
+    .ctp-fx.neg { background: rgba(239, 68, 68, .16); border-color: #ef4444 }
+    .ctp-fx .dofus-icon { width: 14px; height: 14px }
+    .ctp-fx .dofus-icon .di-gem { width: 10px; height: 10px }
+
     #hud-hotbar-wrap #hud-spell-bar {
       flex: 1 1 auto;
       min-width: 0

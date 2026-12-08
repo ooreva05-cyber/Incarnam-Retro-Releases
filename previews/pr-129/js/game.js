@@ -4564,14 +4564,24 @@ function removeOneFromBag(id) {
       const name = rawName.replace(/\s*Niv\.\s*\d+\s*$/, '');
       const level = isPlayer ? player.level : fighter.level;
       const portrait = isPlayer ? (CLASS_ICON_SVG[getCurrentClass().id] || CLASS_ICON_SVG.iop) : (MOB_TYPES[fighter.type] ? MOB_TYPES[fighter.type].icon : '\u2753');
-      // Icones des bonus/malus et effets sur la duree (meme banque que les caracteristiques).
+      // Icones individuelles des effets : bleu = bonus, rouge = malus, infobulle au survol
+      // (nom, valeur et duree restante) via le tooltip partage data-stat-tip.
       const BUFF_ICONS = { dommages: 'dommages', finalDamage: 'dommages', puissance: 'puissance', vitalite: 'vitalite', po: 'portee', crit: 'critique', pa: 'pa', pm: 'pm', renvoi: 'bouclier', enracine: 'bouclier', poison_pa: 'soins' };
-      const buffs = fighterBuffs(fighter).map(buff => {
+      const BUFF_NAMES = { dommages: 'Dommages', finalDamage: 'D\u00e9g\u00e2ts finaux', puissance: 'Puissance', vitalite: 'Vitalit\u00e9', po: 'Port\u00e9e', crit: 'Coups critiques', pa: 'PA', pm: 'PM', renvoi: 'Renvoi', enracine: 'Enracin\u00e9', poison_pa: 'Poison' };
+      const NEGATIVE_BUFFS = new Set(['enracine', 'poison_pa']);
+      const effects = fighterBuffs(fighter).map(buff => {
         const label = BUFF_LABELS[buff.key] ? BUFF_LABELS[buff.key](buff.val) : `${buff.key} ${buff.val > 0 ? '+' : ''}${buff.val}`;
-        return `${getIconSVG(BUFF_ICONS[buff.key] || 'bouclier')}${label} (${buff.turns} tour${buff.turns === 1 ? '' : 's'})`;
-      });
-      const dotHots = fighterDotHots(fighter).map(inst => getIconSVG(inst.kind === 'hot' ? 'soins' : 'dommages') + (inst.kind === 'hot' ? 'PDV rendus' : 'Dommages') + ' : ' + inst.min + ' \u00e0 ' + inst.max + ' (' + inst.turns + ' tour' + (inst.turns === 1 ? '' : 's') + ')');
-      const states = (buffs.length || dotHots.length) ? buffs.concat(dotHots).join(' \u00b7 ') : 'Aucun bonus ou malus actif';
+        const negative = NEGATIVE_BUFFS.has(buff.key) || buff.val < 0;
+        const name = BUFF_NAMES[buff.key] || buff.key;
+        return { icon: BUFF_ICONS[buff.key] || 'bouclier', negative, name,
+          tip: label + ' \u2014 ' + buff.turns + ' tour' + (buff.turns === 1 ? '' : 's') + ' restant' + (buff.turns === 1 ? '' : 's') };
+      }).concat(fighterDotHots(fighter).map(inst => ({
+        icon: inst.kind === 'hot' ? 'soins' : 'dommages', negative: inst.kind !== 'hot',
+        name: inst.kind === 'hot' ? 'Soins sur la dur\u00e9e' : 'Dommages sur la dur\u00e9e',
+        tip: (inst.kind === 'hot' ? 'PDV rendus' : 'Dommages') + ' : ' + inst.min + ' \u00e0 ' + inst.max + ' \u2014 ' + inst.turns + ' tour' + (inst.turns === 1 ? '' : 's') + ' restant' + (inst.turns === 1 ? '' : 's')
+      })));
+      const fxHtml = effects.map(e => '<span class="ctp-fx ' + (e.negative ? 'neg' : 'pos') + '" data-stat-name="' + escapeHtml(e.name) + '" data-stat-tip="' + escapeHtml(e.tip) + '">' + getIconSVG(e.icon) + '</span>').join('');
+      const states = effects.length ? '<div class="ctp-fx-row">' + fxHtml + '</div>' : '<div class="ctp-state">\u00c9tats : Aucun bonus ou malus actif</div>';
       // Pictogrammes des caracteristiques (meme banque que le menu des caracteristiques) ;
       // pas encore d'icone dediee pour la Volonte (chantier icones a venir).
       const STAT_ICONS = { PA: 'pa', PM: 'pm', Initiative: 'initiative', Critique: 'critique', Bouclier: 'bouclier', Tacle: 'tacle', Fuite: 'fuite', Volont\u00e9: 'volonte', Terre: 'force', Feu: 'intelligence', Eau: 'chance', Air: 'agilite' };
@@ -4594,8 +4604,7 @@ function removeOneFromBag(id) {
         + stat('Feu', elementalResistance('Feu') + '%')
         + stat('Eau', elementalResistance('Eau') + '%')
         + stat('Air', elementalResistance('Air') + '%')
-        + '</div><div class="ctp-state">\u00c9tats : ' + escapeHtml(states) + '</div>'
-        + (!isPlayer && getMobSpellList(fighter).length ? '<div class="ctp-state">Sorts : ' + escapeHtml(getMobSpellList(fighter).map(sp => sp.name + ' (' + sp.cost + ' PA)').join(' \u00b7 ')) + '</div>' : '');
+        + '</div>' + states;
     }
     function updateCombatUI() {
       if (!combatState) return;
@@ -5290,7 +5299,7 @@ function removeOneFromBag(id) {
     function addCombatFloatingText(text, tx, ty, color) { if (!combatState) return; const p = combatTileToWorld(tx, ty); combatState.floatingTexts.push({ text, x: p.x, y: p.y - 46, color, alpha: 1 }); }
     const COMBAT_OFF_Y = ((COMBAT_COLS + COMBAT_ROWS - 2) / 2) * (ISO_H / 2);
     function combatTileToWorld(gx, gy) { return { x: (gx - gy)*(ISO_W/2), y: (gx + gy)*(ISO_H/2) - COMBAT_OFF_Y }; }
-    function combatScreenToTile(sx, sy) { const wx=(sx-combatCanvas.width/2)/combatCam.zoom+combatCam.x, wy=(sy-combatCanvas.height/2)/combatCam.zoom+combatCam.y+COMBAT_OFF_Y, gx=Math.round((wx/(ISO_W/2)+wy/(ISO_H/2))/2), gy=Math.round((wy/(ISO_H/2)-wx/(ISO_W/2))/2); return (gx>=0&&gx<COMBAT_COLS&&gy>=0&&gy<COMBAT_ROWS)?{x:gx||0,y:gy||0}:null; }
+    function combatScreenToTile(sx, sy) { const wx=(sx-combatCanvas.clientWidth/2)/combatCam.zoom+combatCam.x, wy=(sy-combatCanvas.clientHeight/2)/combatCam.zoom+combatCam.y+COMBAT_OFF_Y, gx=Math.round((wx/(ISO_W/2)+wy/(ISO_H/2))/2), gy=Math.round((wy/(ISO_H/2)-wx/(ISO_W/2))/2); return (gx>=0&&gx<COMBAT_COLS&&gy>=0&&gy<COMBAT_ROWS)?{x:gx||0,y:gy||0}:null; }
 
     combatCanvas.addEventListener('contextmenu', e => { e.preventDefault(); });
     combatCanvas.addEventListener('wheel', e => { if (currentScene==='COMBAT') { e.preventDefault(); if (anyDockPanelOpen() || isHudDockBlockingPoint(e.clientX,e.clientY)) return; combatCam.zoom = Math.max(OW_ZOOM_MIN, Math.min(OW_ZOOM_MAX, combatCam.zoom*(e.deltaY<0?1.1:0.9))); } }, { passive: false });
@@ -5323,7 +5332,7 @@ function removeOneFromBag(id) {
         renderCombatTargetPanel();
         return;
       }
-      const rect = combatCanvas.getBoundingClientRect(); combatHoverTile = combatScreenToTile((e.clientX - rect.left) * (combatCanvas.width / rect.width), (e.clientY - rect.top) * (combatCanvas.height / rect.height));
+      const rect = combatCanvas.getBoundingClientRect(); combatHoverTile = combatScreenToTile((e.clientX - rect.left) * (combatCanvas.clientWidth / rect.width), (e.clientY - rect.top) * (combatCanvas.clientHeight / rect.height));
       combatHoverPlayer = !!combatState && getCombatHoveredFighter() === combatState.playerFighter;
       renderCombatTargetPanel();
       if (combatState && combatState.selectedSpell && combatHoverTile) {
@@ -5335,7 +5344,7 @@ function removeOneFromBag(id) {
     window.addEventListener('mouseup', e => {
       if (currentScene === 'COMBAT' && combatLeftDown && !combatLeftDragged && e.button === 0 && e.target === combatCanvas
         && !anyDockPanelOpen() && !isHudDockBlockingPoint(e.clientX,e.clientY)) {
-        const rect = combatCanvas.getBoundingClientRect(); handleCombatTileClick(combatScreenToTile((e.clientX - rect.left) * (combatCanvas.width / rect.width), (e.clientY - rect.top) * (combatCanvas.height / rect.height)));
+        const rect = combatCanvas.getBoundingClientRect(); handleCombatTileClick(combatScreenToTile((e.clientX - rect.left) * (combatCanvas.clientWidth / rect.width), (e.clientY - rect.top) * (combatCanvas.clientHeight / rect.height)));
       }
       if (currentScene === 'COMBAT' && isDraggingCombatCam && !combatHasDragged && e.button === 2 && e.target === combatCanvas) cancelCombatSpell();
       if (e.button === 0) { combatLeftDown = false; combatLeftDragged = false; }
