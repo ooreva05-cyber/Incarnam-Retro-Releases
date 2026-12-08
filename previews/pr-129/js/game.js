@@ -5347,7 +5347,9 @@ function removeOneFromBag(id) {
     function drawCombatHoverTooltip(fighter) {
       if (!fighter) return;
       const isPlayer = fighter === combatState.playerFighter;
-      const title = isPlayer ? `${player.name} (Niv. ${player.level})` : fighter.name;
+      // Nom seul au-dessus de la barre : le suffixe " Niv.X " des monstres est retire.
+      const rawName = isPlayer ? player.name : fighter.name;
+      const title = rawName.replace(/\s*Niv\.\s*\d+\s*$/, '');
       if (typeof fighter.hoverDisplayHp !== 'number') fighter.hoverDisplayHp = fighter.hp;
       fighter.hoverDisplayHp += (fighter.hp - fighter.hoverDisplayHp) * 0.16;
       if (Math.abs(fighter.hp - fighter.hoverDisplayHp) < 0.1) fighter.hoverDisplayHp = fighter.hp;
@@ -5356,23 +5358,27 @@ function removeOneFromBag(id) {
       const screenY = combatCanvas.height / 2 + (pos.y - combatCam.y) * combatCam.zoom;
       cCtx.save();
       cCtx.font = 'bold 12px Segoe UI';
-      const width = Math.min(290, Math.max(178, cCtx.measureText(title).width + 24)), height = 58;
-      const left = Math.max(6, Math.min(combatCanvas.width - width - 6, screenX - width / 2));
+      const width = Math.min(290, Math.max(178, cCtx.measureText(title).width + 24)), height = 62;
+      // Positions arrondies : evite le flou de l'encart sur les coordonnees fractionnaires.
+      const left = Math.round(Math.max(6, Math.min(combatCanvas.width - width - 6, screenX - width / 2)));
       const above = screenY - height - 19;
-      const top = above >= 6 ? above : Math.min(combatCanvas.height - height - 6, screenY + 18);
+      const top = Math.round(above >= 6 ? above : Math.min(combatCanvas.height - height - 6, screenY + 18));
       cCtx.fillStyle = 'rgba(0,0,0,.78)';
       cCtx.beginPath(); cCtx.roundRect(left, top, width, height, 7); cCtx.fill();
       cCtx.font = 'bold 12px Segoe UI'; cCtx.textAlign = 'center'; cCtx.fillStyle = '#fff';
       cCtx.fillText(title, left + width / 2, top + 17, width - 14);
-      const hpLabel = `${fighter.hp} / ${fighter.maxHp} PV`;
-      cCtx.font = 'bold 10px Segoe UI'; cCtx.fillStyle = '#fecaca';
-      cCtx.fillText(hpLabel, left + width / 2, top + 32);
-      const barX = left + 10, barY = top + 39, barW = width - 20;
-      cCtx.fillStyle = 'rgba(255,255,255,.2)'; cCtx.beginPath(); cCtx.roundRect(barX, barY, barW, 9, 5); cCtx.fill();
+      // Barre elargie : PV actuels et pourcentage affiches DANS la barre (pas de "hp/max").
+      const pct = Math.max(0, Math.min(100, Math.round((fighter.hp / fighter.maxHp) * 100)));
+      const barX = left + 6, barY = top + 34, barW = width - 12, barH = 18;
+      cCtx.fillStyle = 'rgba(255,255,255,.2)'; cCtx.beginPath(); cCtx.roundRect(barX, barY, barW, barH, 6); cCtx.fill();
       const hpFrac = Math.max(0, Math.min(1, fighter.hoverDisplayHp / fighter.maxHp));
-      cCtx.fillStyle = '#ef4444'; cCtx.beginPath(); cCtx.roundRect(barX, barY, barW * hpFrac, 9, 5); cCtx.fill();
+      cCtx.fillStyle = '#ef4444'; cCtx.beginPath(); cCtx.roundRect(barX, barY, barW * hpFrac, barH, 6); cCtx.fill();
       const shFrac = Math.min(1 - hpFrac, Math.max(0, (fighter.shield || 0) / fighter.maxHp));
-      if (shFrac > 0) { cCtx.fillStyle = 'rgba(148,163,184,.85)'; cCtx.beginPath(); cCtx.roundRect(barX + barW * hpFrac, barY, barW * shFrac, 9, 5); cCtx.fill(); }
+      if (shFrac > 0) { cCtx.fillStyle = 'rgba(148,163,184,.85)'; cCtx.beginPath(); cCtx.roundRect(barX + barW * hpFrac, barY, barW * shFrac, barH, 6); cCtx.fill(); }
+      cCtx.font = 'bold 11px Segoe UI'; cCtx.textAlign = 'center';
+      const hpLabel = `${fighter.hp} (${pct}%)`;
+      cCtx.fillStyle = 'rgba(0,0,0,.55)'; cCtx.fillText(hpLabel, left + width / 2 + 1, barY + 13);
+      cCtx.fillStyle = '#fff'; cCtx.fillText(hpLabel, left + width / 2, barY + 12);
       cCtx.restore();
     }
     function drawCombatScene() {
@@ -5412,7 +5418,7 @@ function removeOneFromBag(id) {
         } else if (selectedSpell && spellRangeTiles.has(`${x},${y}`)) {
           const isT = (selectedSpell.kind==='damage'&&enemies.some(en=>en.hp>0&&en.x===x&&en.y===y))||((selectedSpell.kind==='heal'||selectedSpell.kind==='shield')&&pf.x===x&&pf.y===y);
           cCtx.fillStyle = isT ? 'rgba(239,68,68,0.5)' : 'rgba(147,197,253,0.35)'; cCtx.fill();
-        } else if (!selectedSpell && combatState.phase === 'FIGHT' && combatHoverPlayer && reachableTiles.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(34,197,94,0.25)'; cCtx.fill(); }
+        } else if (!selectedSpell && combatState.phase === 'FIGHT' && combatHoverPlayer && reachableTiles.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(251,146,60,0.4)'; cCtx.fill(); cCtx.strokeStyle = '#fdba74'; cCtx.lineWidth = 1.5; cCtx.stroke(); }
         if (combatState.phase === 'FIGHT' && pf.x===x&&pf.y===y&&!selectedSpell) { cCtx.strokeStyle='#3b82f6'; cCtx.lineWidth=2; cCtx.stroke(); }
         if (combatState.phase === 'FIGHT' && !selectedSpell && enemies.some(en=>en.hp>0&&en.x===x&&en.y===y)) { cCtx.strokeStyle='#ef4444'; cCtx.lineWidth=2; cCtx.stroke(); }
       }
