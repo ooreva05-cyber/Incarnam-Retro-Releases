@@ -3673,12 +3673,8 @@ function removeOneFromBag(id) {
         openPnjContextMenu(pnjHere, e.clientX, e.clientY);
         return;
       }
-      const mobHere = mobNearPoint(wx, wy, 34);
-      if (mobHere) {
-        owPlayer.waypoints = []; owPlayer.pendingMob = null; owPlayer.pendingZaap = null; owPlayer.pendingPortal = null;
-        openMobContextMenu(mobHere, e.clientX, e.clientY);
-        return;
-      }
+      // Clic gauche sur un monstre : ni combat ni menu ; deplacement normal uniquement.
+      // Le combat demarre exclusivement via le menu contextuel du clic droit (Attaquer).
       if (cell.zaapObj) {
         owPlayer.waypoints = []; owPlayer.pendingZaap = null; owPlayer.pendingPortal = null; owPlayer.pendingMob = null;
         openZaapContextMenu(cell.zaapObj);
@@ -3705,7 +3701,9 @@ function removeOneFromBag(id) {
       if (currentScene !== 'OVERWORLD' || combatState || document.querySelector('.modal-overlay.open') || anyDockPanelOpen() || isHudDockBlockingPoint(e.clientX, e.clientY)) return;
       const rect = owCanvas.getBoundingClientRect(), { wx, wy } = owScreenToWorld((e.clientX - rect.left) * (owCanvas.width / rect.width), (e.clientY - rect.top) * (owCanvas.height / rect.height));
       const mobHere = mobNearPoint(wx, wy, 34);
-      if (mobHere) { closeMobContextMenu(); closePnjContextMenu(); orderAttackMob(mobHere); }
+      // Clic droit sur un monstre : menu contextuel (Attaquer / Examiner),
+      // le combat ne demarre qu'apres un clic explicite sur " Attaquer ".
+      if (mobHere) { closeMobContextMenu(); closePnjContextMenu(); openMobContextMenu(mobHere, e.clientX, e.clientY); }
     });
 
     window.addEventListener('mousemove', e => {
@@ -3726,7 +3724,7 @@ function removeOneFromBag(id) {
           if (wps) { owPlayer.pendingZaap = null; owPlayer.pendingPortal = null; owPlayer.pendingMob = null; owPlayer.waypoints = wps; heldMoveTarget = { scene: 'OVERWORLD', x: owHoverTile.x, y: owHoverTile.y }; }
         }
       }
-      if (owHoverTile) { const cell = worldMap[owHoverTile.y][owHoverTile.x]; owCanvas.style.cursor = pnjNearPoint(wx, wy, 30) ? 'pointer' : (owHoverMob ? 'crosshair' : ((cell.walkable || cell.zaapObj) ? 'pointer' : 'default')); }
+      if (owHoverTile) { const cell = worldMap[owHoverTile.y][owHoverTile.x]; owCanvas.style.cursor = pnjNearPoint(wx, wy, 30) ? 'pointer' : (owHoverMob ? 'pointer' : ((cell.walkable || cell.zaapObj) ? 'pointer' : 'default')); }
       else owCanvas.style.cursor = 'default';
     });
     owCanvas.addEventListener('mouseleave', () => { owHoverMob = null; owHoverTile = null; owHoverPlayer = false; });
@@ -4459,6 +4457,11 @@ function removeOneFromBag(id) {
     function findCombatAStar(sx, sy, gx, gy, grid, bx, by) {
       if (gx<0||gx>=COMBAT_COLS||gy<0||gy>=COMBAT_ROWS||grid[gy][gx]===1||(gx===bx&&gy===by)) return null;
       if (sx===gx && sy===gy) return [{ x:sx, y:sy }];
+      // Preference "exterieur" (style Dofus Retro) : leger surcout par voisin bloque
+      // (obstacle ou unite), volontairement tres inferieur a l'unite de distance pour ne
+      // changer QUE le chemin choisi parmi les trajets de meme longueur : destinations
+      // et cout en PM identiques, trajets contournant les groupes privilegies.
+      const nearBlocked=(x,y)=>{let c=0;for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const ax2=x+dx,ay2=y+dy;if(ax2<0||ax2>=COMBAT_COLS||ay2<0||ay2>=COMBAT_ROWS||grid[ay2][ax2]===1)c++;}return c;};
       const key=(x,y)=>`${x},${y}`, open=[{x:sx,y:sy}], came={}, g={[key(sx,sy)]:0}, f={[key(sx,sy)]:Math.abs(sx-gx)+Math.abs(sy-gy)}, closed=new Set();
       while (open.length>0) {
         open.sort((a,b)=>(f[key(a.x,a.y)]??1e9)-(f[key(b.x,b.y)]??1e9));
@@ -4467,7 +4470,7 @@ function removeOneFromBag(id) {
         closed.add(ck);
         for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
           const nx=cur.x+dx, ny=cur.y+dy; if(nx<0||nx>=COMBAT_COLS||ny<0||ny>=COMBAT_ROWS||grid[ny][nx]===1||(nx===bx&&ny===by)) continue;
-          const nk=key(nx,ny); if(closed.has(nk)) continue; const tg=g[ck]+1;
+          const nk=key(nx,ny); if(closed.has(nk)) continue; const tg=g[ck]+1+0.005*nearBlocked(nx,ny);
           if(tg<(g[nk]??1e9)){ came[nk]=cur; g[nk]=tg; f[nk]=tg+Math.abs(nx-gx)+Math.abs(ny-gy); if(!open.some(o=>o.x===nx&&o.y===ny)) open.push({x:nx,y:ny}); }
         }
       }
@@ -4581,7 +4584,9 @@ function removeOneFromBag(id) {
         tip: (inst.kind === 'hot' ? 'PDV rendus' : 'Dommages') + ' : ' + inst.min + ' \u00e0 ' + inst.max + ' \u2014 ' + inst.turns + ' tour' + (inst.turns === 1 ? '' : 's') + ' restant' + (inst.turns === 1 ? '' : 's')
       })));
       const fxHtml = effects.map(e => '<span class="ctp-fx ' + (e.negative ? 'neg' : 'pos') + '" data-stat-name="' + escapeHtml(e.name) + '" data-stat-tip="' + escapeHtml(e.tip) + '">' + getIconSVG(e.icon) + '</span>').join('');
-      const states = effects.length ? '<div class="ctp-fx-row">' + fxHtml + '</div>' : '<div class="ctp-state">\u00c9tats : Aucun bonus ou malus actif</div>';
+      // Le message des etats reste affiche ; les badges d'effets apparaissent juste en dessous.
+      const states = '<div class="ctp-state">\u00c9tats : ' + (effects.length ? effects.length + ' effet' + (effects.length === 1 ? '' : 's') + ' actif' + (effects.length === 1 ? '' : 's') : 'Aucun bonus ou malus actif') + '</div>'
+        + (effects.length ? '<div class="ctp-fx-row">' + fxHtml + '</div>' : '');
       // Pictogrammes des caracteristiques (meme banque que le menu des caracteristiques) ;
       // pas encore d'icone dediee pour la Volonte (chantier icones a venir).
       const STAT_ICONS = { PA: 'pa', PM: 'pm', Initiative: 'initiative', Critique: 'critique', Bouclier: 'bouclier', Tacle: 'tacle', Fuite: 'fuite', Volont\u00e9: 'volonte', Terre: 'force', Feu: 'intelligence', Eau: 'chance', Air: 'agilite' };
@@ -5009,8 +5014,9 @@ function removeOneFromBag(id) {
       // Le numero de tour avance quand la sequence revient au PREMIER combattant
       // de la timeline (turnOrder[0]), pas quand le joueur termine son tour.
       if (combatState.turnOrder[0] !== pf) combatState.rounds += 1;
-      // Fin du tour joueur : remontee de l'affichage PM (sans droit de deplacement,
+      // Fin du tour joueur : remontee de l'affichage PA et PM (sans droit de deplacement,
       // la reserve reelle etant recalculee au debut du prochain tour).
+      pf.pa = pf.maxPa + getBuffVal(pf, 'pa');
       pf.pm = Math.max(0, pf.maxPm + getBuffVal(pf, 'pm'));
       combatState.turn = 'ENEMY'; updateCombatUI(); setTimeout(runEnemyCombatTurn, 400);
     }
@@ -5024,10 +5030,10 @@ function removeOneFromBag(id) {
 
     function nextEnemyCombatAction() {
       if (!combatState || combatState.combatEnded) return;
-      // Fin du tour de l'ennemi precedent : remontee de l'affichage PM
+      // Fin du tour de l'ennemi precedent : remontee de l'affichage PA et PM
       // (la reserve reelle est recalculee au debut de son prochain tour).
       const prev = combatState.activeEnemy;
-      if (prev && prev.hp > 0) prev.pm = Math.max(0, prev.maxPm + getBuffVal(prev, 'pm'));
+      if (prev && prev.hp > 0) { prev.pa = prev.maxPa + getBuffVal(prev, 'pa'); prev.pm = Math.max(0, prev.maxPm + getBuffVal(prev, 'pm')); }
       const e = (combatState.enemyQueue || []).shift();
       combatState.activeEnemy = e || null;
       if (!e || e.hp <= 0) { endEnemyTurnAndReset(); return; }
@@ -5329,7 +5335,9 @@ function removeOneFromBag(id) {
       if (e.target !== combatCanvas) {
         combatHoverTile = null; combatHoverPlayer = false;
         if (combatState && combatState.zoneHoverTiles) combatState.zoneHoverTiles.clear();
-        renderCombatTargetPanel();
+        // Survol de la timeline : le panneau est deja affiche par l'entree survolee
+        // (meme contenu que le survol direct sur le terrain), on ne l'ecrase pas.
+        if (!(e.target && e.target.closest && e.target.closest('#combat-timeline'))) renderCombatTargetPanel();
         return;
       }
       const rect = combatCanvas.getBoundingClientRect(); combatHoverTile = combatScreenToTile((e.clientX - rect.left) * (combatCanvas.clientWidth / rect.width), (e.clientY - rect.top) * (combatCanvas.clientHeight / rect.height));
@@ -5402,6 +5410,9 @@ function removeOneFromBag(id) {
       cCtx.fillStyle = '#fff'; cCtx.fillText(hpLabel, left + width / 2, barY + 12);
       cCtx.restore();
     }
+    // Cache de la previsu verte : cases atteignables par l'ennemi survole (recalcule
+    // si sa position, ses PM ou l'occupation du terrain changent).
+    let enemyReachCache = { key: null, set: null };
     function drawCombatScene() {
       if (!combatState) return;
       const { grid, playerFighter: pf, enemies, reachableTiles, spellRangeTiles, selectedSpell, activeMove } = combatState;
@@ -5437,6 +5448,26 @@ function removeOneFromBag(id) {
           if (hp && hp.length > 1) hoverPathSet = new Set(hp.slice(1).map(c => `${c.x},${c.y}`));
         }
       }
+      // Previsu verte (style Dofus Retro) : cases que l'ennemi survole peut atteindre
+      // avec ses PM, memes obstacles et unites que le deplacement reel.
+      let enemyReachSet = null;
+      if (!selectedSpell && combatState.phase === 'FIGHT' && hoveredFighter && hoveredFighter !== pf) {
+        const occ = enemies.reduce((s, en) => s + en.x * 31 + en.y * 7, 0) + pf.x * 11 + pf.y * 3;
+        const eKey = hoveredFighter.type + '|' + hoveredFighter.level + '|' + hoveredFighter.x + ',' + hoveredFighter.y + '|' + hoveredFighter.pm + '|' + occ;
+        if (enemyReachCache.key === eKey) enemyReachSet = enemyReachCache.set;
+        else {
+          enemyReachSet = new Set();
+          if (hoveredFighter.pm > 0) {
+            const blockedE = getBlockedGrid(grid);
+            for (let ey = 0; ey < COMBAT_ROWS; ey++) for (let ex = 0; ex < COMBAT_COLS; ex++) {
+              if (Math.abs(ex - hoveredFighter.x) + Math.abs(ey - hoveredFighter.y) > hoveredFighter.pm) continue;
+              const pe = findCombatAStar(hoveredFighter.x, hoveredFighter.y, ex, ey, blockedE, -1, -1);
+              if (pe && pe.length - 1 > 0 && pe.length - 1 <= hoveredFighter.pm) enemyReachSet.add(`${ex},${ey}`);
+            }
+          }
+          enemyReachCache.key = eKey; enemyReachCache.set = enemyReachSet;
+        }
+      }
       for (let y=0; y<COMBAT_ROWS; y++) for (let x=0; x<COMBAT_COLS; x++) {
         const cell = combatState.map ? combatState.map[y][x] : null;
         const {x:wx,y:wy} = combatTileToWorld(x,y), isObs = grid[y][x] === 1;
@@ -5451,7 +5482,7 @@ function removeOneFromBag(id) {
         } else if (selectedSpell && spellRangeTiles.has(`${x},${y}`)) {
           const isT = (selectedSpell.kind==='damage'&&enemies.some(en=>en.hp>0&&en.x===x&&en.y===y))||((selectedSpell.kind==='heal'||selectedSpell.kind==='shield')&&pf.x===x&&pf.y===y);
           cCtx.fillStyle = isT ? 'rgba(239,68,68,0.5)' : 'rgba(147,197,253,0.35)'; cCtx.fill();
-        } else if (hoverPathSet && hoverPathSet.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(251,146,60,0.45)'; cCtx.fill(); cCtx.strokeStyle = '#fb923c'; cCtx.lineWidth = 2; cCtx.stroke(); } else if (!selectedSpell && combatState.phase === 'FIGHT' && combatHoverPlayer && reachableTiles.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(34,197,94,0.25)'; cCtx.fill(); }
+        } else if (enemyReachSet && enemyReachSet.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(34,197,94,0.30)'; cCtx.fill(); cCtx.strokeStyle = 'rgba(34,197,94,0.8)'; cCtx.lineWidth = 2; cCtx.stroke(); } else if (hoverPathSet && hoverPathSet.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(251,146,60,0.45)'; cCtx.fill(); cCtx.strokeStyle = '#fb923c'; cCtx.lineWidth = 2; cCtx.stroke(); } else if (!selectedSpell && combatState.phase === 'FIGHT' && combatHoverPlayer && reachableTiles.has(`${x},${y}`)) { cCtx.fillStyle = 'rgba(34,197,94,0.25)'; cCtx.fill(); }
         if (combatState.phase === 'FIGHT' && pf.x===x&&pf.y===y&&!selectedSpell) { cCtx.strokeStyle='#3b82f6'; cCtx.lineWidth=2; cCtx.stroke(); }
         if (combatState.phase === 'FIGHT' && !selectedSpell && enemies.some(en=>en.hp>0&&en.x===x&&en.y===y)) { cCtx.strokeStyle='#ef4444'; cCtx.lineWidth=2; cCtx.stroke(); }
       }
